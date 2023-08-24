@@ -53,6 +53,7 @@ INSTANCE_FUNCS = [
     "vkGetPhysicalDeviceMemoryProperties",
     "vkGetPhysicalDeviceProperties",
     "vkGetPhysicalDeviceQueueFamilyProperties",
+    "vkGetPhysicalDeviceCooperativeMatrixPropertiesKHR",
 ]
 
 
