@@ -365,6 +365,22 @@ Specify the size of the framebuffer. If not specified it defaults to
 Use this to specify the Vulkan implementation version against which
 the test should run.
 
+> cooperative_matrix [params...]
+
+Specify that Cooperative Matrix support is required. It will automatically
+require VK_KHR_cooperative_matrix extension.
+
+Matrix configuration requirements is provided by passing the attributes
+for each item, e.g. `m=16 a=float`. The items available are `m=`, `n=`
+and `k=` for the matrix sizes; `a=`, `b=`, `c=` and `result=` for the
+element types of each matrix; `saturating_accumulation=true|false` and
+`scope=` for extra options. See Vulkan documentation for
+`VkCooperativeMatrixPropertiesKHR` for more details.
+
+If an item is not specified, it will match any value available. If
+multiple different configurations are required, use multiple
+`cooperative_matrix` lines.
+
 ## Shader sections
 
 Shaders can be stored in sections like `[vertex shader]` just like in

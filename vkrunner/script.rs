@@ -29,7 +29,7 @@ use crate::tolerance::Tolerance;
 use crate::pipeline_key;
 use crate::shader_stage::{Stage, N_STAGES, ALL_STAGES};
 use crate::slot;
-use crate::requirements::Requirements;
+use crate::requirements::{Requirements, CooperativeMatrix};
 use crate::window_format::WindowFormat;
 use crate::format::Format;
 use crate::hex;
@@ -410,6 +410,40 @@ fn trim_line_or_skip(line: &str) -> Option<&str> {
     }
 }
 
+static NAMES_TO_VK_COMPONENT_TYPE: [(&'static str, vk::VkComponentTypeKHR); 22] = [
+    ("double", vk::VK_COMPONENT_TYPE_FLOAT64_KHR),
+    ("float", vk::VK_COMPONENT_TYPE_FLOAT32_KHR),
+    ("float16", vk::VK_COMPONENT_TYPE_FLOAT16_KHR),
+    ("float16_t", vk::VK_COMPONENT_TYPE_FLOAT16_KHR),
+    ("float32", vk::VK_COMPONENT_TYPE_FLOAT32_KHR),
+    ("float64", vk::VK_COMPONENT_TYPE_FLOAT64_KHR),
+    ("int", vk::VK_COMPONENT_TYPE_SINT32_KHR),
+    ("int16_t", vk::VK_COMPONENT_TYPE_SINT16_KHR),
+    ("int64_t", vk::VK_COMPONENT_TYPE_SINT64_KHR),
+    ("int8_t", vk::VK_COMPONENT_TYPE_SINT8_KHR),
+    ("sint16", vk::VK_COMPONENT_TYPE_SINT16_KHR),
+    ("sint32", vk::VK_COMPONENT_TYPE_SINT32_KHR),
+    ("sint64", vk::VK_COMPONENT_TYPE_SINT64_KHR),
+    ("sint8", vk::VK_COMPONENT_TYPE_SINT8_KHR),
+    ("uint", vk::VK_COMPONENT_TYPE_UINT32_KHR),
+    ("uint16", vk::VK_COMPONENT_TYPE_UINT16_KHR),
+    ("uint16_t", vk::VK_COMPONENT_TYPE_UINT16_KHR),
+    ("uint32", vk::VK_COMPONENT_TYPE_UINT32_KHR),
+    ("uint64", vk::VK_COMPONENT_TYPE_UINT64_KHR),
+    ("uint64_t", vk::VK_COMPONENT_TYPE_UINT64_KHR),
+    ("uint8", vk::VK_COMPONENT_TYPE_UINT8_KHR),
+    ("uint8_t", vk::VK_COMPONENT_TYPE_UINT8_KHR),
+];
+
+fn vk_component_type_from_name(type_name: &str) -> Option<vk::VkComponentTypeKHR> {
+    match NAMES_TO_VK_COMPONENT_TYPE.binary_search_by(
+        |&(name, _)| name.cmp(type_name)
+    ) {
+        Ok(pos) => Some(NAMES_TO_VK_COMPONENT_TYPE[pos].1),
+        Err(_) => None,
+    }
+}
+
 impl<'a> Loader<'a> {
     fn new(source: &Source) -> Result<Loader, LoadError> {
         Ok(Loader {
@@ -738,6 +772,73 @@ impl<'a> Loader<'a> {
         Err(error_at_line!(self, "Invalid Vulkan version"))
     }
 
+    fn parse_vk_component_type(&self, line: &str) -> Result<vk::VkComponentTypeKHR, LoadError> {
+        let (type_name, _) = match next_word(line) {
+            None => return Err(error_at_line!(self, "Expected component type name")),
+            Some(v) => v,
+        };
+
+        match vk_component_type_from_name(type_name) {
+            None => Err(error_at_line!(self, "Invalid component type name '{}'", type_name)),
+            Some(t) => Ok(t),
+        }
+    }
+
+    fn parse_scope(&self, line: &str) -> Result<vk::VkScopeKHR, LoadError> {
+        let (scope_name, _) = match next_word(line) {
+            None => return Err(error_at_line!(self, "Expected component type name")),
+            Some(v) => v,
+        };
+
+        let scope = match scope_name {
+            "device" => vk::VK_SCOPE_DEVICE_KHR,
+            "workgroup" => vk::VK_SCOPE_WORKGROUP_KHR,
+            "subgroup" => vk::VK_SCOPE_SUBGROUP_KHR,
+            "queue_family" => vk::VK_SCOPE_QUEUE_FAMILY_KHR,
+            _ => return Err(error_at_line!(self, "Invalid scope '{}'", scope_name)),
+        };
+
+        Ok(scope)
+    }
+
+    fn parse_cooperative_matrix_req(&self, line: &str) -> Result<CooperativeMatrix, LoadError> {
+        let mut req = CooperativeMatrix::default();
+        req.line = line.to_string();
+        for p in line.split_whitespace() {
+            if let Some(v) = p.strip_prefix("m=") {
+                let (v, _) = self.parse_u32(v)?;
+                req.m_size = Some(v);
+            } else if let Some(v) = p.strip_prefix("n=") {
+                let (v, _) = self.parse_u32(v)?;
+                req.n_size = Some(v);
+            } else if let Some(v) = p.strip_prefix("k=") {
+                let (v, _) = self.parse_u32(v)?;
+                req.k_size = Some(v);
+            } else if let Some(v) = p.strip_prefix("a=") {
+                req.a_type = Some(self.parse_vk_component_type(v)?);
+            } else if let Some(v) = p.strip_prefix("b=") {
+                req.b_type = Some(self.parse_vk_component_type(v)?);
+            } else if let Some(v) = p.strip_prefix("c=") {
+                req.c_type = Some(self.parse_vk_component_type(v)?);
+            } else if let Some(v) = p.strip_prefix("result=") {
+                req.result_type = Some(self.parse_vk_component_type(v)?);
+            } else if let Some(v) = p.strip_prefix("saturating_accumulation=") {
+                req.saturating_accumulation =
+                    match v.trim() {
+                    "true" => Some(vk::VK_TRUE),
+                    "false" => Some(vk::VK_FALSE),
+                    _ => return Err(error_at_line!(self, "When present, saturating_accumulation needs to be either 'false' or 'true'; found invalid value '{}'", v.trim())),
+                    }
+            } else if let Some(v) = p.strip_prefix("scope=") {
+                req.result_type = Some(self.parse_scope(v)?);
+            } else {
+                return Err(error_at_line!(self, "Invalid cooperative matrix requirement '{}'", p));
+            }
+        }
+
+        Ok(req)
+    }
+
     fn parse_desc_set_and_binding<'b>(
         &self,
         line: &'b str
@@ -930,6 +1031,13 @@ impl<'a> Loader<'a> {
         if let Some(tail) = strip_word_prefix(line, "vulkan") {
             let (major, minor, patch) = self.parse_version(tail)?;
             self.requirements.add_version(major, minor, patch);
+            return Ok(());
+        }
+
+        if let Some(tail) = strip_word_prefix(line, "cooperative_matrix") {
+            self.requirements.add("VK_KHR_cooperative_matrix");
+            let req = self.parse_cooperative_matrix_req(tail)?;
+            self.requirements.add_cooperative_matrix_req(req);
             return Ok(());
         }
 

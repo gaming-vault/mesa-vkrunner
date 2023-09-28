@@ -32,6 +32,8 @@ use std::ffi::CStr;
 use std::convert::TryInto;
 use std::fmt;
 use std::cell::UnsafeCell;
+use std::ptr;
+
 
 #[derive(Debug)]
 struct Extension {
@@ -93,6 +95,21 @@ struct LazyBaseFeatures {
     bools: [vk::VkBool32; N_PHYSICAL_DEVICE_FEATURES],
 }
 
+#[derive(Debug, Default, Clone)]
+pub struct CooperativeMatrix {
+    pub m_size: Option<u32>,
+    pub n_size: Option<u32>,
+    pub k_size: Option<u32>,
+    pub a_type: Option<vk::VkComponentTypeKHR>,
+    pub b_type: Option<vk::VkComponentTypeKHR>,
+    pub c_type: Option<vk::VkComponentTypeKHR>,
+    pub result_type: Option<vk::VkComponentTypeKHR>,
+    pub saturating_accumulation: Option<vk::VkBool32>,
+    pub scope: Option<vk::VkScopeKHR>,
+
+    pub line: String,
+}
+
 #[derive(Debug)]
 pub struct Requirements {
     // Minimum vulkan version
@@ -106,6 +123,8 @@ pub struct Requirements {
     // An array of bools corresponding to each feature in the base
     // VkPhysicalDeviceFeatures struct
     base_features: [bool; N_BASE_FEATURES],
+
+    cooperative_matrix_reqs: Vec<CooperativeMatrix>,
 
     // The rest of the struct is lazily created from the above data
     // and shouldn’t be part of the PartialEq implementation.
@@ -130,6 +149,7 @@ pub enum Error {
     MissingFeature { extension: usize, feature: usize },
     /// The API version reported by the driver is too low
     VersionTooLow { required_version: u32, actual_version: u32 },
+    MissingCooperativeMatrixProperties(String),
 }
 
 impl Error {
@@ -144,6 +164,7 @@ impl Error {
             Error::MissingExtension(_) => result::Result::Skip,
             Error::MissingFeature { .. } => result::Result::Skip,
             Error::VersionTooLow { .. } => result::Result::Skip,
+            Error::MissingCooperativeMatrixProperties(_) => result::Result::Skip,
         }
     }
 }
@@ -198,6 +219,9 @@ impl fmt::Display for Error {
                     req_major, req_minor, req_patch,
                     actual_major, actual_minor, actual_patch,
                 )
+            },
+            Error::MissingCooperativeMatrixProperties(s) => {
+                write!(f, "Physical device can't fulfill cooperative matrix requirements: {}", s.trim())
             }
         }
     }
@@ -227,6 +251,7 @@ impl Requirements {
             lazy_extensions: UnsafeCell::new(None),
             lazy_structures: UnsafeCell::new(None),
             lazy_base_features: UnsafeCell::new(None),
+            cooperative_matrix_reqs: Vec::new(),
         }
     }
 
@@ -239,6 +264,10 @@ impl Requirements {
     /// Set the minimum required Vulkan version.
     pub fn add_version(&mut self, major: u32, minor: u32, patch: u32) {
         self.version = make_version(major, minor, patch);
+    }
+
+    pub fn add_cooperative_matrix_req(&mut self, req: CooperativeMatrix) {
+        self.cooperative_matrix_reqs.push(req);
     }
 
     fn update_lazy_extensions(&self) -> &[* const u8] {
@@ -708,6 +737,91 @@ impl Requirements {
         }
     }
 
+    fn check_cooperative_matrix(&self, vkinst: &vulkan_funcs::Instance, device: vk::VkPhysicalDevice) -> Result<(), Error> {
+        if self.cooperative_matrix_reqs.len() == 0 {
+            return Ok(());
+        }
+
+        let mut count = 0u32;
+
+        unsafe {
+            vkinst.vkGetPhysicalDeviceCooperativeMatrixPropertiesKHR.unwrap()(
+                device,
+                ptr::addr_of_mut!(count),
+                ptr::null_mut(),
+            );
+        }
+
+        let mut props = Vec::<vk::VkCooperativeMatrixPropertiesKHR>::new();
+        props.resize_with(count as usize, Default::default);
+
+        unsafe {
+            vkinst.vkGetPhysicalDeviceCooperativeMatrixPropertiesKHR.unwrap()(
+                device,
+                ptr::addr_of_mut!(count),
+                props.as_mut_ptr(),
+            );
+        }
+
+        for req in &self.cooperative_matrix_reqs {
+            let mut found = false;
+            for prop in &props {
+                if let Some(m) = req.m_size {
+                    if m != prop.MSize {
+                        continue
+                    }
+                }
+                if let Some(n) = req.n_size {
+                    if n != prop.NSize {
+                        continue
+                    }
+                }
+                if let Some(k) = req.k_size {
+                    if k != prop.KSize {
+                        continue
+                    }
+                }
+                if let Some(a) = req.a_type {
+                    if a != prop.AType {
+                        continue
+                    }
+                }
+                if let Some(b) = req.b_type {
+                    if b != prop.BType {
+                        continue
+                    }
+                }
+                if let Some(c) = req.c_type {
+                    if c != prop.CType {
+                        continue
+                    }
+                }
+                if let Some(result) = req.result_type {
+                    if result != prop.ResultType {
+                        continue
+                    }
+                }
+                if let Some(sa) = req.saturating_accumulation {
+                    if sa != prop.saturatingAccumulation {
+                        continue
+                    }
+                }
+                if let Some(scope) = req.scope {
+                    if scope != prop.scope {
+                        continue
+                    }
+                }
+                found = true;
+                break
+            }
+            if !found {
+                return Err(Error::MissingCooperativeMatrixProperties(req.line.clone()));
+            }
+        }
+
+        Ok(())
+    }
+
     pub fn check(
         &self,
         vkinst: &vulkan_funcs::Instance,
@@ -717,6 +831,7 @@ impl Requirements {
         self.check_extensions(vkinst, device)?;
         self.check_structures(vkinst, device)?;
         self.check_version(vkinst, device)?;
+        self.check_cooperative_matrix(vkinst, device)?;
 
         Ok(())
     }
@@ -764,6 +879,7 @@ impl Clone for Requirements {
             lazy_extensions: UnsafeCell::new(None),
             lazy_structures: UnsafeCell::new(None),
             lazy_base_features: UnsafeCell::new(None),
+            cooperative_matrix_reqs: self.cooperative_matrix_reqs.clone(),
         }
     }
 
@@ -772,6 +888,7 @@ impl Clone for Requirements {
         self.extensions.clone_from(&source.extensions);
         self.features.clone_from(&source.features);
         self.base_features.clone_from(&source.base_features);
+        self.cooperative_matrix_reqs.clone_from(&source.cooperative_matrix_reqs);
         // SAFETY: self is immutable so there should be no other
         // reference to the lazy data
         unsafe {
