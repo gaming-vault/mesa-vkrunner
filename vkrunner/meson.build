@@ -13,10 +13,12 @@ vkrunner_public_headers = [
    'vkrunner.h',
 ]
 
+vulkan_header_dir = '..' / 'include'
+
 vulkan_bindings = rust.bindgen(
-    input : vulkan_header_file,
+    input : vulkan_header_dir / 'vulkan' / 'vulkan.h',
     output : 'vulkan_bindings.rs',
-    include_directories : vulkan_header_include_dirs,
+    include_directories : vulkan_header_dir,
     args : ['--generate', 'types,vars',
             '--no-prepend-enum-name',
             '--allowlist-type', '^(PFN|Vk).*',
