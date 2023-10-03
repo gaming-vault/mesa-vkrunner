@@ -54,7 +54,7 @@ pub fn env_var_as_boolean<K: AsRef<OsStr>>(
 #[cfg(test)]
 mod test {
     use super::*;
-    use env_var_test::EnvVarLock;
+    use crate::env_var_test::EnvVarLock;
 
     #[test]
     fn test_align() {

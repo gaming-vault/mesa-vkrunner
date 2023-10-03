@@ -17,11 +17,8 @@ fi
 
 rm -fr -- "$build_dir"
 
-meson setup -Dprefix="$install_dir" "$build_dir" "$src_dir"
-cd "$build_dir"
-
-ninja -C "$build_dir" test
-ninja -C "$build_dir" install
+cargo test --target-dir "$build_dir"
+cargo install --target-dir "$build_dir" --path . --root "$install_dir"
 
 # Run the built executable with all of the examples and enable the
 # validation layer. Verify that nothing was written to the output.
@@ -43,6 +40,11 @@ fi
           "$src_dir/examples"/*.shader_test
 "$install_dir/bin/vkrunner" $device_id \
     "$build_dir/precompiled-examples/"*.shader_test
+
+cargo cinstall \
+      --target-dir "$build_dir" \
+      --prefix "$install_dir" \
+      --library-type=staticlib
 
 # Extract the example from the README. This will test both that the
 # example is still correct and that all of the necessary public
