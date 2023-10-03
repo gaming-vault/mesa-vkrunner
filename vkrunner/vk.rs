@@ -26,7 +26,7 @@
 #![allow(non_upper_case_globals)]
 #![allow(non_snake_case)]
 
-include!("vulkan_bindings.rs");
+include!(concat!(env!("OUT_DIR"), "/vulkan_bindings.rs"));
 
 /// Function to return a value that can be used where the Vulkan
 /// documentation specifies that `VK_NULL_HANDLE` can be used.

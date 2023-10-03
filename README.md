@@ -7,17 +7,40 @@ possible.
 
 ## Building
 
-VkRunner requires [meson](https://mesonbuild.com/) and a rust compiler
-to build.
+VkRunner requires Cargo and a rust compiler to build.
 
 To build it type:
 
 ```
-meson setup build
-ninja -C build
+cargo build
 ```
 
-You will find the VkRunner executable under `build/src/`.
+Can can then run VkRunner by typing:
+
+```
+cargo run
+```
+
+## Installing
+
+The vkrunner binary can be installed like so:
+
+```
+cargo install --path . --root <install_root>
+```
+
+If you also want to use the static library from C, you can use the
+cargo-c applet. First make sure the applet is installed like so:
+
+```
+cargo install cargo-c
+```
+
+Then install the headers and the library like so:
+
+```
+cargo cinstall --destdir=${D} --prefix=/usr --library-type=staticlib
+```
 
 ## Running
 
@@ -434,8 +457,8 @@ where the binaries are with the following command line arguments:
 ## Library
 
 VkRunner can alternatively be used as a library to integrate it into
-another test suite. Running `make install` installs a static library,
-a header and a pkg-config file to configure it. An example to use it
+another test suite. Running `cargo cinstall` installs a library, a
+header and a pkg-config file to configure it. An example to use it
 could be as follows:
 
 ```C
@@ -485,6 +508,6 @@ main(int argc, char **argv)
 ```
 
 This can by compiled using a command like the following after running
-`make install` on VkRunner:
+`cargo cinstall` on VkRunner:
 
     cc -o myrunner myrunner.c $(pkg-config --cflags --libs vkrunner)

@@ -36,7 +36,15 @@ use std::io::{self, Write, Read, BufWriter};
 use std::fs::File;
 use std::path::Path;
 use std::env;
-use std::process::{Stdio, Command, Output};
+// When testing we’ll divert to a fake command so that we don’t need
+// to depend on glslangValidator
+#[cfg(test)]
+mod fake_process;
+#[cfg(test)]
+use fake_process::{Command, Output};
+#[cfg(not(test))]
+use std::process::{Command, Output};
+use std::process::Stdio;
 
 /// An error that can be returned by [build_stage].
 #[derive(Debug)]
