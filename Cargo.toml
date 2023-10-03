@@ -15,6 +15,7 @@ capi = []
 
 [build-dependencies]
 bindgen = "0.66.1"
+tera = "1.17.1"
 
 [package.metadata.capi.header]
 # Don’t generate any headers, we already have hand-written ones

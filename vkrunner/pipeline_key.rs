@@ -87,7 +87,7 @@ struct EnumValue {
     value: i32,
 }
 
-include!{"enum_table.rs"}
+include!(concat!(env!("OUT_DIR"), "/enum_table.rs"));
 
 /// A set of properties that can be used to create a VkPipeline. The
 /// intention is that this will work as a key so that the program can

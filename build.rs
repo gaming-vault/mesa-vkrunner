@@ -21,11 +21,71 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 // DEALINGS IN THE SOFTWARE.
 
+mod code_generation;
+
 use std::env;
 use std::path::PathBuf;
+use std::rc::Rc;
+use std::cell::RefCell;
+use std::collections::HashMap;
+
+#[derive(Debug)]
+struct EnumSet {
+    enums: HashMap<String, Vec<String>>,
+}
+
+#[derive(Debug)]
+struct EnumCollector {
+    enum_set: Rc<RefCell<EnumSet>>,
+}
+
+impl EnumCollector {
+    fn new(enum_set: Rc<RefCell<EnumSet>>) -> EnumCollector {
+        EnumCollector {
+            enum_set,
+        }
+    }
+}
+
+impl EnumSet {
+    fn new() -> EnumSet {
+        EnumSet {
+            enums: HashMap::new(),
+        }
+    }
+
+    fn add_enum_value(&mut self, enum_name: String, value_name: String) {
+        self.enums
+            .entry(enum_name)
+            .or_insert_with(|| Vec::new())
+            .push(value_name);
+    }
+}
+
+impl bindgen::callbacks::ParseCallbacks for EnumCollector {
+    fn enum_variant_name(
+        &self,
+        enum_name: Option<&str>,
+        value_name: &str,
+        _variant_value: bindgen::callbacks::EnumVariantValue
+    ) -> Option<String> {
+        if let Some(enum_name) = enum_name
+            .and_then(|e| e.strip_prefix("enum "))
+        {
+            self.enum_set.borrow_mut().add_enum_value(
+                enum_name.to_string(),
+                value_name.to_string()
+            );
+        }
+
+        None
+    }
+}
 
 fn main() {
     let header = ["include", "vulkan", "vulkan.h"].iter().collect::<PathBuf>();
+
+    let enum_set = Rc::new(RefCell::new(EnumSet::new()));
 
     let bindings = bindgen::Builder::default()
         // The input header we would like to generate
@@ -48,6 +108,8 @@ fn main() {
         // Tell cargo to invalidate the built crate whenever any of the
         // included header files changed.
         .parse_callbacks(Box::new(bindgen::CargoCallbacks))
+        // Collect the enums that bindgen sees
+        .parse_callbacks(Box::new(EnumCollector::new(Rc::clone(&enum_set))))
         // Finish the builder and generate the bindings
         .generate()
         // Unwrap the Result and panic on failure
@@ -58,4 +120,6 @@ fn main() {
     bindings
         .write_to_file(out_path.join("vulkan_bindings.rs"))
         .expect("Couldn't write bindings!");
+
+    code_generation::make_enums::make_enums(&enum_set.borrow().enums);
 }
