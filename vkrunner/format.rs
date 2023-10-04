@@ -69,7 +69,7 @@ pub(crate) struct Part {
     pub mode: Mode,
 }
 
-include!{"format_table.rs"}
+include!(concat!(env!("OUT_DIR"), "/format_table.rs"));
 
 impl PartialEq for Format {
     #[inline]

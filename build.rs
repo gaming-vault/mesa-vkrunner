@@ -122,4 +122,5 @@ fn main() {
         .expect("Couldn't write bindings!");
 
     code_generation::make_enums::make_enums(&enum_set.borrow().enums);
+    code_generation::make_formats::make_formats(&enum_set.borrow().enums);
 }

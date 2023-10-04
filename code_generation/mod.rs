@@ -22,3 +22,4 @@
 // DEALINGS IN THE SOFTWARE.
 
 pub mod make_enums;
+pub mod make_formats;
