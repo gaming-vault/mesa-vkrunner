@@ -61,7 +61,7 @@ impl Extension {
     }
 }
 
-include!("features.rs");
+include!(concat!(env!("OUT_DIR"), "/features.rs"));
 
 // Lazily generated extensions data used for passing to Vulkan
 struct LazyExtensions {

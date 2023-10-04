@@ -30,27 +30,29 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 
 #[derive(Debug)]
-struct EnumSet {
+struct DataSet {
     enums: HashMap<String, Vec<String>>,
+    structs: HashMap<String, Vec<String>>,
 }
 
 #[derive(Debug)]
-struct EnumCollector {
-    enum_set: Rc<RefCell<EnumSet>>,
+struct DataCollector {
+    data_set: Rc<RefCell<DataSet>>,
 }
 
-impl EnumCollector {
-    fn new(enum_set: Rc<RefCell<EnumSet>>) -> EnumCollector {
-        EnumCollector {
-            enum_set,
+impl DataCollector {
+    fn new(data_set: Rc<RefCell<DataSet>>) -> DataCollector {
+        DataCollector {
+            data_set,
         }
     }
 }
 
-impl EnumSet {
-    fn new() -> EnumSet {
-        EnumSet {
+impl DataSet {
+    fn new() -> DataSet {
+        DataSet {
             enums: HashMap::new(),
+            structs: HashMap::new(),
         }
     }
 
@@ -60,9 +62,16 @@ impl EnumSet {
             .or_insert_with(|| Vec::new())
             .push(value_name);
     }
+
+    fn add_field(&mut self, type_name: String, field_name: String) {
+        self.structs
+            .entry(type_name)
+            .or_insert_with(|| Vec::new())
+            .push(field_name);
+    }
 }
 
-impl bindgen::callbacks::ParseCallbacks for EnumCollector {
+impl bindgen::callbacks::ParseCallbacks for DataCollector {
     fn enum_variant_name(
         &self,
         enum_name: Option<&str>,
@@ -72,11 +81,23 @@ impl bindgen::callbacks::ParseCallbacks for EnumCollector {
         if let Some(enum_name) = enum_name
             .and_then(|e| e.strip_prefix("enum "))
         {
-            self.enum_set.borrow_mut().add_enum_value(
+            self.data_set.borrow_mut().add_enum_value(
                 enum_name.to_string(),
                 value_name.to_string()
             );
         }
+
+        None
+    }
+
+    fn field_visibility(
+        &self,
+        info: bindgen::callbacks::FieldInfo,
+    ) -> Option<bindgen::FieldVisibilityKind> {
+        self.data_set.borrow_mut().add_field(
+            info.type_name.to_string(),
+            info.field_name.to_string(),
+        );
 
         None
     }
@@ -85,7 +106,7 @@ impl bindgen::callbacks::ParseCallbacks for EnumCollector {
 fn main() {
     let header = ["include", "vulkan", "vulkan.h"].iter().collect::<PathBuf>();
 
-    let enum_set = Rc::new(RefCell::new(EnumSet::new()));
+    let data_set = Rc::new(RefCell::new(DataSet::new()));
 
     let bindings = bindgen::Builder::default()
         // The input header we would like to generate
@@ -109,7 +130,7 @@ fn main() {
         // included header files changed.
         .parse_callbacks(Box::new(bindgen::CargoCallbacks))
         // Collect the enums that bindgen sees
-        .parse_callbacks(Box::new(EnumCollector::new(Rc::clone(&enum_set))))
+        .parse_callbacks(Box::new(DataCollector::new(Rc::clone(&data_set))))
         // Finish the builder and generate the bindings
         .generate()
         // Unwrap the Result and panic on failure
@@ -121,6 +142,7 @@ fn main() {
         .write_to_file(out_path.join("vulkan_bindings.rs"))
         .expect("Couldn't write bindings!");
 
-    code_generation::make_enums::make_enums(&enum_set.borrow().enums);
-    code_generation::make_formats::make_formats(&enum_set.borrow().enums);
+    code_generation::make_enums::make_enums(&data_set.borrow().enums);
+    code_generation::make_formats::make_formats(&data_set.borrow().enums);
+    code_generation::make_features::make_features(&data_set.borrow().structs);
 }

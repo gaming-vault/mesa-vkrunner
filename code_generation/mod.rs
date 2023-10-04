@@ -23,3 +23,4 @@
 
 pub mod make_enums;
 pub mod make_formats;
+pub mod make_features;
