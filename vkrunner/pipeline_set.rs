@@ -653,7 +653,8 @@ impl PipelineVec {
                         modules[shader_stage::Stage::Compute as usize]
                             .as_ref()
                             .map(|m| m.handle)
-                            .unwrap_or(vk::null_handle())
+                            .unwrap_or(vk::null_handle()),
+                        script.requirements().required_subgroup_size,
                     )?
                 },
             };
@@ -830,11 +831,19 @@ impl PipelineVec {
         pipeline_cache: vk::VkPipelineCache,
         layout: vk::VkPipelineLayout,
         module: vk::VkShaderModule,
+        required_subgroup_size: Option<u32>,
     ) -> Result<vk::VkPipeline, Error> {
         let entrypoint = PipelineVec::null_terminated_entrypoint(
             key,
             shader_stage::Stage::Compute,
         );
+
+        let rss_info = required_subgroup_size.map(|size|
+            vk::VkPipelineShaderStageRequiredSubgroupSizeCreateInfo {
+                sType: vk::VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_REQUIRED_SUBGROUP_SIZE_CREATE_INFO,
+                pNext: ptr::null_mut(),
+                requiredSubgroupSize: size,
+            });
 
         let create_info = vk::VkComputePipelineCreateInfo {
             sType: vk::VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO,
@@ -843,7 +852,11 @@ impl PipelineVec {
 
             stage: vk::VkPipelineShaderStageCreateInfo {
                 sType: vk::VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
-                pNext: ptr::null(),
+                pNext: if let Some(rss_info) = rss_info {
+                    ptr::addr_of!(rss_info).cast()
+                } else {
+                    ptr::null_mut()
+                },
                 flags: 0,
                 stage: vk::VK_SHADER_STAGE_COMPUTE_BIT,
                 module,

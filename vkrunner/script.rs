@@ -1034,6 +1034,17 @@ impl<'a> Loader<'a> {
             return Ok(());
         }
 
+        if let Some(tail) = strip_word_prefix(line, "subgroup_size") {
+            self.requirements.add("subgroupSizeControl");
+            let (size, _) = self.parse_u32(tail)?;
+            if !size.is_power_of_two() {
+                return Err(error_at_line!(self, "Required subgroup size must be a power of two"));
+            }
+            self.requirements.add_version(1, 1, 0);
+            self.requirements.required_subgroup_size = Some(size);
+            return Ok(());
+        }
+
         if let Some(tail) = strip_word_prefix(line, "cooperative_matrix") {
             self.requirements.add("VK_KHR_cooperative_matrix");
             let req = self.parse_cooperative_matrix_req(tail)?;

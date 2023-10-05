@@ -123,6 +123,9 @@ pub struct Requirements {
     // An array of bools corresponding to each feature in the base
     // VkPhysicalDeviceFeatures struct
     base_features: [bool; N_BASE_FEATURES],
+    // Required subgroup size to be used with
+    // VkPipelineShaderStageRequiredSubgroupSizeCreateInfo.
+    pub required_subgroup_size: Option<u32>,
 
     cooperative_matrix_reqs: Vec<CooperativeMatrix>,
 
@@ -149,6 +152,8 @@ pub enum Error {
     MissingFeature { extension: usize, feature: usize },
     /// The API version reported by the driver is too low
     VersionTooLow { required_version: u32, actual_version: u32 },
+    /// Required subgroup size out of supported range.
+    RequiredSubgroupSizeInvalid { size: u32, min: u32, max: u32 },
     MissingCooperativeMatrixProperties(String),
 }
 
@@ -164,6 +169,7 @@ impl Error {
             Error::MissingExtension(_) => result::Result::Skip,
             Error::MissingFeature { .. } => result::Result::Skip,
             Error::VersionTooLow { .. } => result::Result::Skip,
+            Error::RequiredSubgroupSizeInvalid { .. } => result::Result::Skip,
             Error::MissingCooperativeMatrixProperties(_) => result::Result::Skip,
         }
     }
@@ -220,9 +226,16 @@ impl fmt::Display for Error {
                     actual_major, actual_minor, actual_patch,
                 )
             },
+            &Error::RequiredSubgroupSizeInvalid { size, min, max } => {
+                write!(
+                    f,
+                    "Required subgroup size {} is not in the supported range {}-{}",
+                    size, min, max
+                )
+            },
             Error::MissingCooperativeMatrixProperties(s) => {
                 write!(f, "Physical device can't fulfill cooperative matrix requirements: {}", s.trim())
-            }
+            },
         }
     }
 }
@@ -248,6 +261,7 @@ impl Requirements {
             extensions: HashSet::new(),
             features: HashMap::new(),
             base_features: [false; N_BASE_FEATURES],
+            required_subgroup_size: None,
             lazy_extensions: UnsafeCell::new(None),
             lazy_structures: UnsafeCell::new(None),
             lazy_base_features: UnsafeCell::new(None),
@@ -716,21 +730,54 @@ impl Requirements {
     fn check_version(
         &self,
         vkinst: &vulkan_funcs::Instance,
-        device: vk::VkPhysicalDevice
+        device: vk::VkPhysicalDevice,
     ) -> Result<(), Error> {
-        let mut props = vk::VkPhysicalDeviceProperties::default();
+        let actual_version = if self.version() >= make_version(1, 1, 0) {
+            let mut subgroup_size_props = vk::VkPhysicalDeviceSubgroupSizeControlProperties {
+                sType: vk::VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_SIZE_CONTROL_PROPERTIES,
+                ..Default::default()
+            };
+            let mut props = vk::VkPhysicalDeviceProperties2 {
+                sType: vk::VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2,
+                pNext: std::ptr::addr_of_mut!(subgroup_size_props).cast(),
+                ..Default::default()
+            };
 
-        unsafe {
-            vkinst.vkGetPhysicalDeviceProperties.unwrap()(
-                device,
-                &mut props as *mut vk::VkPhysicalDeviceProperties,
-            );
-        }
+            unsafe {
+                vkinst.vkGetPhysicalDeviceProperties2.unwrap()(
+                    device,
+                    &mut props as *mut vk::VkPhysicalDeviceProperties2,
+                );
+            }
 
-        if props.apiVersion < self.version() {
+            if let Some(size) = self.required_subgroup_size {
+                let min = subgroup_size_props.minSubgroupSize;
+                let max = subgroup_size_props.maxSubgroupSize;
+                if size < min || size > max {
+                    return Err(Error::RequiredSubgroupSizeInvalid {
+                        size, min, max
+                    });
+                }
+            }
+
+            props.properties.apiVersion
+        } else {
+            let mut props = vk::VkPhysicalDeviceProperties::default();
+
+            unsafe {
+                vkinst.vkGetPhysicalDeviceProperties.unwrap()(
+                    device,
+                    &mut props as *mut vk::VkPhysicalDeviceProperties,
+                );
+            }
+
+            props.apiVersion
+        };
+
+        if actual_version < self.version() {
             Err(Error::VersionTooLow {
                 required_version: self.version(),
-                actual_version: props.apiVersion,
+                actual_version,
             })
         } else {
             Ok(())
@@ -862,6 +909,7 @@ impl PartialEq for Requirements {
             && self.extensions == other.extensions
             && self.features == other.features
             && self.base_features == other.base_features
+            && self.required_subgroup_size == other.required_subgroup_size
     }
 }
 
@@ -876,6 +924,7 @@ impl Clone for Requirements {
             extensions: self.extensions.clone(),
             features: self.features.clone(),
             base_features: self.base_features.clone(),
+            required_subgroup_size: self.required_subgroup_size,
             lazy_extensions: UnsafeCell::new(None),
             lazy_structures: UnsafeCell::new(None),
             lazy_base_features: UnsafeCell::new(None),
@@ -888,6 +937,7 @@ impl Clone for Requirements {
         self.extensions.clone_from(&source.extensions);
         self.features.clone_from(&source.features);
         self.base_features.clone_from(&source.base_features);
+        self.required_subgroup_size = source.required_subgroup_size;
         self.cooperative_matrix_reqs.clone_from(&source.cooperative_matrix_reqs);
         // SAFETY: self is immutable so there should be no other
         // reference to the lazy data

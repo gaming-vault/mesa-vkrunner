@@ -365,6 +365,12 @@ Specify the size of the framebuffer. If not specified it defaults to
 Use this to specify the Vulkan implementation version against which
 the test should run.
 
+> subgroup_size _size_
+
+Specify the required subgroup size for the compute shaders in the pipeline.
+See Vulkan documentation for `VkPipelineShaderStageRequiredSubgroupSizeCreateInfo`
+for more details.
+
 > cooperative_matrix [params...]
 
 Specify that Cooperative Matrix support is required. It will automatically
@@ -444,7 +450,7 @@ ubo 0 subdata int 0 \
 
     usage: vkrunner [OPTION]... SCRIPT...
     Runs the shader test script SCRIPT
-    
+
     Options:
       -h                Show this help message
       -i IMG            Write the final rendering to IMG as a PPM image

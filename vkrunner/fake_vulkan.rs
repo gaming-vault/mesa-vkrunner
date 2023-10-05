@@ -428,6 +428,11 @@ impl FakeVulkan {
                     Some(FakeVulkan::get_physical_device_properties)
                 )
             },
+            "vkGetPhysicalDeviceProperties2" => unsafe {
+                transmute::<vk::PFN_vkGetPhysicalDeviceProperties2, _>(
+                    Some(FakeVulkan::get_physical_device_properties2)
+                )
+            },
             "vkGetPhysicalDeviceFeatures" => unsafe {
                 transmute::<vk::PFN_vkGetPhysicalDeviceFeatures, _>(
                     Some(FakeVulkan::get_physical_device_features)
@@ -916,6 +921,24 @@ impl FakeVulkan {
                 fake_vulkan.physical_device_to_index(physical_device);
             let device = &fake_vulkan.physical_devices[device_num];
             *properties_out = device.properties.clone();
+        }
+    }
+
+    extern "C" fn get_physical_device_properties2(
+        physical_device: vk::VkPhysicalDevice,
+        properties_out: *mut vk::VkPhysicalDeviceProperties2,
+    ) {
+        let fake_vulkan = FakeVulkan::current();
+        let device_num = fake_vulkan.physical_device_to_index(physical_device);
+        let device = &fake_vulkan.physical_devices[device_num];
+
+        unsafe {
+            assert_eq!(
+                (*properties_out).sType,
+                vk::VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2
+            );
+
+            (*properties_out).properties = device.properties.clone();
         }
     }
 
