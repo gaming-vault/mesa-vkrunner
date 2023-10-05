@@ -59,7 +59,7 @@ impl fmt::Display for Error {
     }
 }
 
-include!{"vulkan_funcs_data.rs"}
+include!(concat!(env!("OUT_DIR"), "/vulkan_funcs_data.rs"));
 
 struct LoaderFunc {
     lib_vulkan: *const c_void,

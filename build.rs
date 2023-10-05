@@ -145,4 +145,5 @@ fn main() {
     code_generation::make_enums::make_enums(&data_set.borrow().enums);
     code_generation::make_formats::make_formats(&data_set.borrow().enums);
     code_generation::make_features::make_features(&data_set.borrow().structs);
+    code_generation::make_vulkan_funcs_data::make_vulkan_funcs_data();
 }
