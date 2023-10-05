@@ -263,7 +263,7 @@ impl Requirements {
 
     /// Set the minimum required Vulkan version.
     pub fn add_version(&mut self, major: u32, minor: u32, patch: u32) {
-        self.version = make_version(major, minor, patch);
+        self.version = std::cmp::max(self.version, make_version(major, minor, patch));
     }
 
     pub fn add_cooperative_matrix_req(&mut self, req: CooperativeMatrix) {
