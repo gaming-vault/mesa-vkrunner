@@ -24,6 +24,7 @@ pub struct Instance {
     pub vkGetPhysicalDeviceFormatProperties: vk::PFN_vkGetPhysicalDeviceFormatProperties,
     pub vkGetPhysicalDeviceMemoryProperties: vk::PFN_vkGetPhysicalDeviceMemoryProperties,
     pub vkGetPhysicalDeviceProperties: vk::PFN_vkGetPhysicalDeviceProperties,
+    pub vkGetPhysicalDeviceProperties2: vk::PFN_vkGetPhysicalDeviceProperties2,
     pub vkGetPhysicalDeviceQueueFamilyProperties: vk::PFN_vkGetPhysicalDeviceQueueFamilyProperties,
     pub vkGetPhysicalDeviceCooperativeMatrixPropertiesKHR: vk::PFN_vkGetPhysicalDeviceCooperativeMatrixPropertiesKHR,
 }
@@ -149,6 +150,10 @@ impl Instance {
             )),
             vkGetPhysicalDeviceProperties: std::mem::transmute(get_instance_proc_cb(
                 "vkGetPhysicalDeviceProperties\0".as_ptr().cast(),
+                user_data,
+            )),
+            vkGetPhysicalDeviceProperties2: std::mem::transmute(get_instance_proc_cb(
+                "vkGetPhysicalDeviceProperties2\0".as_ptr().cast(),
                 user_data,
             )),
             vkGetPhysicalDeviceQueueFamilyProperties: std::mem::transmute(get_instance_proc_cb(
