@@ -1,0 +1,57 @@
+VkPipelineInputAssemblyStateCreateInfo pInputAssemblyState {
+    vk::VkPrimitiveTopology topology vk::VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP
+    vk::VkBool32 primitiveRestartEnable false
+}
+VkPipelineTessellationStateCreateInfo pTessellationState {
+    u32 patchControlPoints 0
+}
+VkPipelineRasterizationStateCreateInfo pRasterizationState {
+    vk::VkBool32 depthClampEnable false
+    vk::VkBool32 rasterizerDiscardEnable false
+    vk::VkPolygonMode polygonMode vk::VK_POLYGON_MODE_FILL
+    vk::VkCullModeFlags cullMode vk::VK_CULL_MODE_NONE
+    vk::VkFrontFace frontFace vk::VK_FRONT_FACE_COUNTER_CLOCKWISE
+    vk::VkBool32 depthBiasEnable false
+    f32 depthBiasConstantFactor 0.0
+    f32 depthBiasClamp 0.0
+    f32 depthBiasSlopeFactor 0.0
+    f32 lineWidth 1.0
+}
+VkPipelineColorBlendStateCreateInfo pColorBlendState {
+    vk::VkBool32 logicOpEnable false
+    vk::VkLogicOp logicOp vk::VK_LOGIC_OP_SET
+
+    VkPipelineColorBlendAttachmentState pAttachments {
+        vk::VkBool32 blendEnable false
+        vk::VkBlendFactor srcColorBlendFactor vk::VK_BLEND_FACTOR_SRC_ALPHA
+        vk::VkBlendFactor dstColorBlendFactor vk::VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA
+        vk::VkBlendOp colorBlendOp vk::VK_BLEND_OP_ADD
+        vk::VkBlendFactor srcAlphaBlendFactor vk::VK_BLEND_FACTOR_SRC_ALPHA
+        vk::VkBlendFactor dstAlphaBlendFactor vk::VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA
+        vk::VkBlendOp alphaBlendOp vk::VK_BLEND_OP_ADD
+        vk::VkColorComponentFlags colorWriteMask (vk::VK_COLOR_COMPONENT_R_BIT | vk::VK_COLOR_COMPONENT_G_BIT | vk::VK_COLOR_COMPONENT_B_BIT | vk::VK_COLOR_COMPONENT_A_BIT)
+    }
+}
+VkPipelineDepthStencilStateCreateInfo pDepthStencilState {
+    vk::VkBool32 depthTestEnable false
+    vk::VkBool32 depthWriteEnable false
+    vk::VkCompareOp depthCompareOp vk::VK_COMPARE_OP_LESS
+    vk::VkBool32 depthBoundsTestEnable false
+    vk::VkBool32 stencilTestEnable false
+    vk::VkStencilOp front.failOp vk::VK_STENCIL_OP_KEEP
+    vk::VkStencilOp front.passOp vk::VK_STENCIL_OP_KEEP
+    vk::VkStencilOp front.depthFailOp vk::VK_STENCIL_OP_KEEP
+    vk::VkCompareOp front.compareOp vk::VK_COMPARE_OP_ALWAYS
+    u32 front.compareMask u32::MAX
+    u32 front.writeMask u32::MAX
+    u32 front.reference 0
+    vk::VkStencilOp back.failOp vk::VK_STENCIL_OP_KEEP
+    vk::VkStencilOp back.passOp vk::VK_STENCIL_OP_KEEP
+    vk::VkStencilOp back.depthFailOp vk::VK_STENCIL_OP_KEEP
+    vk::VkCompareOp back.compareOp vk::VK_COMPARE_OP_ALWAYS
+    u32 back.compareMask u32::MAX
+    u32 back.writeMask u32::MAX
+    u32 back.reference 0
+    f32 minDepthBounds 0.0
+    f32 maxDepthBounds 0.0
+}

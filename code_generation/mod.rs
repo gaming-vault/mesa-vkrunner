@@ -25,3 +25,4 @@ pub mod make_enums;
 pub mod make_formats;
 pub mod make_features;
 pub mod make_vulkan_funcs_data;
+pub mod make_pipeline_key_data;

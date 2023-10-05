@@ -80,7 +80,7 @@ struct Property {
     name: &'static str,
 }
 
-include!{"pipeline_key_data.rs"}
+include!(concat!(env!("OUT_DIR"), "/pipeline_key_data.rs"));
 
 struct EnumValue {
     name: &'static str,
