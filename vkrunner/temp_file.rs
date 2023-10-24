@@ -64,12 +64,12 @@ pub struct TempFile {
     file: Option<File>,
 }
 
-fn find_available_file(filename: &mut PathBuf) -> Result<File, Error> {
+fn find_available_file(prefix: &str, filename: &mut PathBuf) -> Result<File, Error> {
     let mut filename_part = String::new();
 
     for i in 0..=u64::MAX {
         filename_part.clear();
-        write!(&mut filename_part, "vkrunner-{}", i).unwrap();
+        write!(&mut filename_part, "{}{}", prefix, i).unwrap();
 
         filename.push(&filename_part);
 
@@ -99,8 +99,13 @@ fn find_available_file(filename: &mut PathBuf) -> Result<File, Error> {
 impl TempFile {
     /// Creates a new temporary file or returns an error.
     pub fn new() -> Result<TempFile, Error> {
+        Self::new_with_prefix("vkrunner-")
+    }
+
+    /// Creates a new temporary file or returns an error.
+    pub fn new_with_prefix(prefix: &str) -> Result<TempFile, Error> {
         let mut filename = std::env::temp_dir();
-        let file = find_available_file(&mut filename)?;
+        let file = find_available_file(prefix, &mut filename)?;
 
         Ok(TempFile {
             filename,
@@ -143,7 +148,11 @@ mod test {
 
     #[test]
     fn two_files() {
-        let mut file_a = TempFile::new().unwrap();
+        // This test checks for files being present and not present, so use
+        // an unique prefix to avoid conflict with other tests running in
+        // parallel.
+        let prefix = "twofiles-vkrunner-";
+        let mut file_a = TempFile::new_with_prefix(prefix).unwrap();
 
         assert!(file_a.file().is_some());
         assert!(
@@ -151,7 +160,7 @@ mod test {
                 .filename()
                 .display()
                 .to_string()
-                .find("vkrunner-")
+                .find(prefix)
                 .is_some()
         );
         assert!(file_a.filename().is_file());
@@ -160,7 +169,7 @@ mod test {
         assert!(file_a.file().is_none());
         assert!(file_a.filename().is_file());
 
-        let mut file_b = TempFile::new().unwrap();
+        let mut file_b = TempFile::new_with_prefix(prefix).unwrap();
 
         assert!(file_b.file().is_some());
         assert!(file_a.filename() != file_b.filename());
