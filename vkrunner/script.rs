@@ -1047,6 +1047,7 @@ impl<'a> Loader<'a> {
 
         if let Some(tail) = strip_word_prefix(line, "cooperative_matrix") {
             self.requirements.add("VK_KHR_cooperative_matrix");
+            self.requirements.add("cooperativeMatrix");
             let req = self.parse_cooperative_matrix_req(tail)?;
             self.requirements.add_cooperative_matrix_req(req);
             return Ok(());

@@ -374,7 +374,7 @@ for more details.
 > cooperative_matrix [params...]
 
 Specify that Cooperative Matrix support is required. It will automatically
-require VK_KHR_cooperative_matrix extension.
+require VK_KHR_cooperative_matrix extension and the cooperativeMatrix feature.
 
 Matrix configuration requirements is provided by passing the attributes
 for each item, e.g. `m=16 a=float`. The items available are `m=`, `n=`

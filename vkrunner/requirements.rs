@@ -802,6 +802,10 @@ impl Requirements {
         let mut props = Vec::<vk::VkCooperativeMatrixPropertiesKHR>::new();
         props.resize_with(count as usize, Default::default);
 
+        for prop in &mut props {
+            prop.sType = vk::VK_STRUCTURE_TYPE_COOPERATIVE_MATRIX_PROPERTIES_KHR;
+        }
+
         unsafe {
             vkinst.vkGetPhysicalDeviceCooperativeMatrixPropertiesKHR.unwrap()(
                 device,
