@@ -410,7 +410,9 @@ fn trim_line_or_skip(line: &str) -> Option<&str> {
     }
 }
 
-static NAMES_TO_VK_COMPONENT_TYPE: [(&'static str, vk::VkComponentTypeKHR); 22] = [
+static NAMES_TO_VK_COMPONENT_TYPE: [(&'static str, vk::VkComponentTypeKHR); 24] = [
+    ("bfloat16", vk::VK_COMPONENT_TYPE_BFLOAT16_KHR),
+    ("bfloat16_t", vk::VK_COMPONENT_TYPE_BFLOAT16_KHR),
     ("double", vk::VK_COMPONENT_TYPE_FLOAT64_KHR),
     ("float", vk::VK_COMPONENT_TYPE_FLOAT32_KHR),
     ("float16", vk::VK_COMPONENT_TYPE_FLOAT16_KHR),
