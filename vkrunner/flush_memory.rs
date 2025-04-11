@@ -31,7 +31,7 @@ pub struct Error(vk::VkResult);
 
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        write!(f, "vkFlushMappedMemoryRanges failed")
+        write!(f, "vkFlushMappedMemoryRanges failed: {:?}", self.0)
     }
 }
 
