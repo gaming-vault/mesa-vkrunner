@@ -168,6 +168,7 @@ impl Instance {
     }
 }
 
+#[allow(dead_code)]
 impl Device {
     pub fn new(instance: &Instance, device: vk::VkDevice) -> Device {
         Device {
