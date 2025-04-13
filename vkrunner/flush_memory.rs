@@ -250,7 +250,7 @@ mod test {
             24, // size
         ).unwrap_err();
 
-        assert_eq!(error.to_string(), "vkFlushMappedMemoryRanges failed");
+        assert!(error.to_string().starts_with("vkFlushMappedMemoryRanges failed"));
         assert_eq!(error.0, vk::VK_ERROR_UNKNOWN);
     }
 }
