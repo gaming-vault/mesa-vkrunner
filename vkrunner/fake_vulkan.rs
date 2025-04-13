@@ -174,6 +174,7 @@ pub enum ClearAttachment {
 }
 
 #[derive(Debug)]
+#[allow(dead_code)]
 pub enum Command {
     BeginRenderPass(vk::VkRenderPassBeginInfo),
     EndRenderPass,
