@@ -158,6 +158,7 @@ pub struct Instance {
 
 #[derive(Debug, Clone)]
 #[allow(non_snake_case)]
+#[allow(dead_code)]
 pub struct Device {
 % for func in device_funcs:
     pub ${func}: vk::PFN_${func},
