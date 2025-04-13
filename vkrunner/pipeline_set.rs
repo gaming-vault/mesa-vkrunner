@@ -852,8 +852,8 @@ impl PipelineVec {
 
             stage: vk::VkPipelineShaderStageCreateInfo {
                 sType: vk::VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
-                pNext: if let Some(rss_info) = rss_info {
-                    ptr::addr_of!(rss_info).cast()
+                pNext: if let Some(ref rss_info) = rss_info {
+                    ptr::addr_of!(*rss_info).cast()
                 } else {
                     ptr::null_mut()
                 },
