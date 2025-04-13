@@ -9,6 +9,3 @@ default-run = "vkrunner"
 
 [lib]
 path = "vkrunner/lib.rs"
-
-[build-dependencies]
-bindgen = "0.66.1"

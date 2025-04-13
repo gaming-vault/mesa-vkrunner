@@ -33,6 +33,15 @@ if [ -z "$SKIP_DOWNLOAD" ]; then
     cp -f $VULKAN_HEADERS/include/vulkan/{vulkan.h,vulkan_core.h,vk_platform.h} include/vulkan/
 fi
 
+bindgen \
+    --allowlist-type '^(PFN|Vk).*' \
+    --allowlist-var '^VK_.*' \
+    --generate 'types,vars' \
+    --no-prepend-enum-name \
+    --no-layout-tests \
+    --with-derive-default \
+    include/vulkan/vulkan.h > vkrunner/vulkan_bindings.rs
+
 # TODO: Most of these scripts should be using the registry/vk.xml instead of
 # parsing the C headers.
 

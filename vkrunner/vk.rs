@@ -28,7 +28,7 @@
 
 mod bindings {
 #![allow(unused_imports)]
-include!(concat!(env!("OUT_DIR"), "/vulkan_bindings.rs"));
+include!("vulkan_bindings.rs");
 }
 
 pub use self::bindings::*;
