@@ -29,6 +29,7 @@ if [ -z "$SKIP_DOWNLOAD" ]; then
     git clone https://github.com/KhronosGroup/Vulkan-Headers.git "$VULKAN_HEADERS"
     git -C "$VULKAN_HEADERS" log -1
 
+    cp -f $VULKAN_HEADERS/include/vk_video/*.h include/vk_video/
     cp -f $VULKAN_HEADERS/include/vulkan/{vulkan.h,vulkan_core.h,vk_platform.h} include/vulkan/
 fi
 
