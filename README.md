@@ -435,15 +435,20 @@ ubo 0 subdata int 0 \
 
 ## Command line arguments
 
-    usage: vkrunner [OPTION]... SCRIPT...
+    usage: vkrunner [OPTION]… SCRIPT…
     Runs the shader test script SCRIPT
 
     Options:
-      -h                Show this help message
-      -i IMG            Write the final rendering to IMG as a PPM image
-      -d                Show the SPIR-V disassembly
-      -D TOK=REPL       Replace occurences of TOK with REPL in the scripts
-      --device-id DEVID Select the Vulkan device
+     -h,--help                 Show this help message
+     -i,--image       IMG      Write the final rendering to IMG as a PPM image
+     -b,--buffer      BUF      Dump contents of a UBO or SSBO to BUF
+     -B,--binding     BINDING  Select which buffer to dump using the -b option. Defaults to first buffer
+     -d,--disasm               Show the SPIR-V disassembly
+     -D,--replace     TOK=REPL Replace occurences of TOK with REPL in the scripts
+     -q,--quiet                Don’t print any non-error information to stdout
+        --device-id   DEVID    Select the Vulkan device
+        --device-list          List all available Vulkan devices
+        --device-name NAME     Select device by name (partial match allowed)
 
 ## Precompiling shaders
 

@@ -43,3 +43,4 @@ pub use format::Format;
 pub use script::Script;
 pub use shader_stage::Stage;
 pub use source::Source;
+pub use context::{DeviceInfo, list_devices};

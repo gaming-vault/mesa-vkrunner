@@ -63,12 +63,14 @@ enum Error {
     BufferNotFound(u32),
     NoBuffers,
     ZeroDeviceId,
+    DeviceNameError(String),
 }
 
 #[derive(Debug)]
 enum ArgumentType {
     Flag,
     Filename,
+    String,
     StringArray,
     Integer,
 }
@@ -77,6 +79,7 @@ enum ArgumentType {
 enum ArgumentValue {
     Flag,
     Filename(OsString),
+    String(OsString),
     StringArray(Vec<String>),
     Integer(u32),
 }
@@ -146,6 +149,7 @@ impl fmt::Display for Error {
                     "Device IDs start from 1 but 0 was specified",
                 )
             },
+            Error::DeviceNameError(s) => write!(f, "{}", s),
         }
     }
 }
@@ -170,8 +174,10 @@ static DISASM_OPTION: &'static str = "disasm";
 static REPLACE_OPTION: &'static str = "replace";
 static QUIET_OPTION: &'static str = "quiet";
 static DEVICE_ID_OPTION: &'static str = "device-id";
+static DEVICE_LIST_OPTION: &'static str = "device-list";
+static DEVICE_NAME_OPTION: &'static str = "device-name";
 
-static OPTIONS: [Opt; 8] = [
+static OPTIONS: [Opt; 10] = [
     Opt {
         short: Some('h'),
         long: HELP_OPTION,
@@ -228,6 +234,20 @@ static OPTIONS: [Opt; 8] = [
         help: "Select the Vulkan device",
         argument_name: Some("DEVID"),
         argument_type: ArgumentType::Integer,
+    },
+    Opt {
+        short: None,
+        long: DEVICE_LIST_OPTION,
+        help: "List all available Vulkan devices",
+        argument_name: None,
+        argument_type: ArgumentType::Flag,
+    },
+    Opt {
+        short: None,
+        long: DEVICE_NAME_OPTION,
+        help: "Select device by name (partial match allowed)",
+        argument_name: Some("NAME"),
+        argument_type: ArgumentType::String,
     },
 ];
 
@@ -311,6 +331,12 @@ fn process_argument<I>(
             values.insert(
                 opt.long,
                 ArgumentValue::Filename(next_arg(opt, args, opt_arg)?),
+            );
+        },
+        ArgumentType::String => {
+            values.insert(
+                opt.long,
+                ArgumentValue::String(next_arg(opt, args, opt_arg)?),
             );
         },
         ArgumentType::StringArray => {
@@ -613,13 +639,16 @@ fn set_up_config(
     config.set_inspect_cb(Some(inspect_cb));
     config.set_user_data(ptr::addr_of_mut!(*inspect_data).cast());
 
-    if let Some(&ArgumentValue::Integer(device_id))
-        = options.values.get(DEVICE_ID_OPTION)
-    {
+    if let Some(&ArgumentValue::Integer(device_id)) = options.values.get(DEVICE_ID_OPTION) {
         match device_id.checked_sub(1) {
             None => return Err(Error::ZeroDeviceId),
             Some(device_id) => config.set_device_id(Some(device_id as usize)),
         }
+    } else if let Some(ArgumentValue::String(device_name)) = options.values.get(DEVICE_NAME_OPTION) {
+        let device_name_str = device_name.to_str()
+            .ok_or_else(|| Error::DeviceNameError("Invalid UTF-8 in device name".to_string()))?;
+        let device_id = find_device_by_name(device_name_str)?;
+        config.set_device_id(Some(device_id));
     }
 
     if let Some(ArgumentValue::Flag) = options.values.get(DISASM_OPTION) {
@@ -645,10 +674,77 @@ fn add_token_replacements(
     }
 }
 
+fn list_devices() -> Result<(), Error> {
+    let devices = vkrunner::list_devices()
+        .map_err(|e| Error::DeviceNameError(e))?;
+
+    if devices.is_empty() {
+        println!("No Vulkan devices found.");
+        return Ok(());
+    }
+
+    println!("Available Vulkan devices:");
+    println!();
+
+    for device in devices {
+        println!("Device {}: {}", device.index + 1, device.name);
+        println!("  Type: {}", device.device_type);
+        println!("  Vendor ID: 0x{:04X}", device.vendor_id);
+        println!("  Device ID: 0x{:04X}", device.device_id);
+        println!("  API Version: {}.{}.{}",
+            device.api_version.0,
+            device.api_version.1,
+            device.api_version.2,
+        );
+        println!("  Driver Version: {}.{}.{}",
+            device.driver_version.0,
+            device.driver_version.1,
+            device.driver_version.2,
+        );
+        println!();
+    }
+
+    Ok(())
+}
+
+fn find_device_by_name(name: &str) -> Result<usize, Error> {
+    let devices = vkrunner::list_devices()
+        .map_err(|e| Error::DeviceNameError(e))?;
+
+    if devices.is_empty() {
+        return Err(Error::DeviceNameError("No Vulkan devices found".to_string()));
+    }
+
+    let search_name = name.to_lowercase();
+    let matches: Vec<_> = devices.iter()
+        .filter(|d| d.name.to_lowercase().contains(&search_name))
+        .collect();
+
+    match matches.len() {
+        0 => Err(Error::DeviceNameError(format!("No device found matching '{}'", name))),
+        1 => Ok(matches[0].index),
+        _ => {
+            let mut msg = format!("Multiple devices match '{}'. Please be more specific:\n", name);
+            for device in matches {
+                msg.push_str(&format!("  - {}\n", device.name));
+            }
+            Err(Error::DeviceNameError(msg))
+        }
+    }
+}
+
 fn run() -> Result<(), Error> {
     let options = parse_options(std::env::args_os())?;
 
-    if options.values.contains_key(HELP_OPTION) || options.scripts.is_empty() {
+    if options.values.contains_key(HELP_OPTION) {
+        return Err(Error::ShowHelp);
+    }
+
+    if options.values.contains_key(DEVICE_LIST_OPTION) {
+        return list_devices();
+    }
+
+    if options.scripts.is_empty() {
         return Err(Error::ShowHelp);
     }
 

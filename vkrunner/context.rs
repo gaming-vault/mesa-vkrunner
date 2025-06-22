@@ -23,13 +23,25 @@
 // DEALINGS IN THE SOFTWARE.
 
 use crate::vk;
-use crate::requirements::{self, Requirements};
+use crate::requirements::{self, Requirements, extract_version};
 use crate::vulkan_funcs;
 use crate::util::env_var_as_boolean;
 use crate::result;
 use std::ffi::{c_char, c_void, CStr};
 use std::fmt;
 use std::ptr;
+
+/// Information about a Vulkan device
+#[derive(Debug, Clone)]
+pub struct DeviceInfo {
+    pub index: usize,
+    pub name: String,
+    pub device_type: String,
+    pub vendor_id: u32,
+    pub device_id: u32,
+    pub api_version: (u32, u32, u32),
+    pub driver_version: (u32, u32, u32),
+}
 
 /// Struct containing the VkDevice and accessories such as a
 /// VkCommandPool, VkQueue and the function pointers from
@@ -988,6 +1000,88 @@ impl Drop for Context {
             Some(self.fence),
         );
     }
+}
+
+/// Lists all available Vulkan devices
+pub fn list_devices() -> Result<Vec<DeviceInfo>, String> {
+    let vklib = Box::new(vulkan_funcs::Library::new()
+        .map_err(|e| format!("Failed to load Vulkan library: {}", e))?);
+
+    let requirements = Requirements::new();
+    let instance_pair = InstancePair::new(vklib.as_ref(), &requirements)
+        .map_err(|e| format!("Failed to create instance: {}", e))?;
+
+    // Enumerate physical devices
+    let mut count = 0u32;
+    let res = unsafe {
+        instance_pair.vkinst.vkEnumeratePhysicalDevices.unwrap()(
+            instance_pair.vk_instance,
+            ptr::addr_of_mut!(count),
+            ptr::null_mut(),
+        )
+    };
+
+    if res != vk::VK_SUCCESS {
+        return Err("vkEnumeratePhysicalDevices failed".to_string());
+    }
+
+    if count == 0 {
+        return Ok(Vec::new());
+    }
+
+    let mut devices = Vec::<vk::VkPhysicalDevice>::new();
+    devices.resize(count as usize, ptr::null_mut());
+
+    let res = unsafe {
+        instance_pair.vkinst.vkEnumeratePhysicalDevices.unwrap()(
+            instance_pair.vk_instance,
+            ptr::addr_of_mut!(count),
+            devices.as_mut_ptr(),
+        )
+    };
+
+    if res != vk::VK_SUCCESS {
+        return Err("vkEnumeratePhysicalDevices failed".to_string());
+    }
+
+    let mut device_infos = Vec::new();
+
+    for (i, &device) in devices.iter().enumerate() {
+        let mut properties = vk::VkPhysicalDeviceProperties::default();
+
+        unsafe {
+            instance_pair.vkinst.vkGetPhysicalDeviceProperties.unwrap()(
+                device,
+                ptr::addr_of_mut!(properties),
+            );
+        }
+
+        let device_name = unsafe {
+            CStr::from_ptr(properties.deviceName.as_ptr())
+                .to_string_lossy()
+                .to_string()
+        };
+
+        let device_type = match properties.deviceType {
+            vk::VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU => "Integrated GPU",
+            vk::VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU => "Discrete GPU",
+            vk::VK_PHYSICAL_DEVICE_TYPE_VIRTUAL_GPU => "Virtual GPU",
+            vk::VK_PHYSICAL_DEVICE_TYPE_CPU => "CPU",
+            _ => "Other",
+        }.to_string();
+
+        device_infos.push(DeviceInfo {
+            index: i,
+            name: device_name,
+            device_type,
+            vendor_id: properties.vendorID,
+            device_id: properties.deviceID,
+            api_version: extract_version(properties.apiVersion),
+            driver_version: extract_version(properties.driverVersion),
+        });
+    }
+
+    Ok(device_infos)
 }
 
 #[cfg(test)]
