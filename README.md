@@ -110,6 +110,34 @@ Sets the size of a uniform or storage buffer. This is optional if
 there are buffer subdata commands because in that case it will just
 take the size of the largest offset.
 
+> (ubo|ssbo) _binding_ print _type_ _offset_ [_count_]
+
+Prints one or more formatted values within a uniform or storage buffer to stdout.
+The _type_ specifies how to interpret the data (float, int, vec3, etc.),
+_offset_ is the byte offset into the buffer, and _count_ is the optional number
+of elements to print (defaults to 1).
+
+Examples:
+```
+ssbo 3 print float 0
+
+will produce:
+
+# ssbo 3 print float 0
+1.0
+
+and
+
+ssbo 3 print int 10 3
+
+will produce:
+
+# ssbo 3 print int 10 3
+42
+43
+44
+```
+
 > probe ssbo _type_ _binding_ _offset_ _comparison_ _values_…
 
 Probes a value in the storage buffer at _binding_. The _comparison_

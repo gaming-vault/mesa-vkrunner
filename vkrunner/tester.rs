@@ -1460,6 +1460,69 @@ impl<'a> Tester<'a> {
         Ok(())
     }
 
+    fn print_buffer_values(&mut self, op: &Operation) -> Result<(), Error> {
+        if let Operation::PrintBufferValues {
+            desc_set,
+            binding,
+            buffer_type: _,
+            slot_type,
+            layout,
+            offset,
+            count,
+            original_command,
+        } = op {
+            self.goto_state(State::Idle)?;
+            
+            let buffer = self.get_buffer_object(*desc_set, *binding)?;
+            
+            let element_size = slot_type.size(*layout);
+            let element_stride = slot_type.array_stride(*layout);
+            let total_size = if *count == 1 {
+                element_size
+            } else {
+                (*count - 1) * element_stride + element_size
+            };
+            
+            if *offset + total_size > buffer.size {
+                return Err(Error::InvalidBufferOffset);
+            }
+            
+            let memory_type_index = buffer.memory.memory_type_index as usize;
+            let memory = buffer.memory.memory;
+            let data_ptr = unsafe {
+                (buffer.map.pointer as *const u8).add(*offset)
+            };
+            
+            flush_memory(
+                self.window.context(),
+                memory_type_index,
+                memory,
+                0, // offset
+                vk::VK_WHOLE_SIZE as vk::VkDeviceSize,
+            )?;
+            
+            println!("# {}", original_command);
+            
+            for i in 0..*count {
+                let element_ptr = unsafe {
+                    data_ptr.add(i * element_stride)
+                };
+                
+                let formatted_value = format_slot_value(
+                    element_ptr,
+                    *slot_type,
+                    *layout
+                );
+                
+                println!("{}", formatted_value);
+            }
+            
+            Ok(())
+        } else {
+            unreachable!()
+        }
+    }
+
     fn clear(
         &mut self,
         op: &Operation,
@@ -1539,6 +1602,7 @@ impl<'a> Tester<'a> {
             Operation::SetPushCommand { .. } => self.set_push_command(op),
             Operation::SetBufferData { .. } => self.set_buffer_data(op),
             Operation::Clear { .. } => self.clear(op),
+            Operation::PrintBufferValues { .. } => self.print_buffer_values(op),
         }
     }
 
@@ -2273,5 +2337,45 @@ mod test {
         ).expect("expected test to pass");
 
         assert!(inspector_called);
+    }
+}
+
+fn format_slot_value(
+    data_ptr: *const u8,
+    slot_type: slot::Type,
+    _layout: slot::Layout,
+) -> String {
+    unsafe {
+        match slot_type {
+            slot::Type::Float => {
+                let value = *(data_ptr as *const f32);
+                format!("{}", value)
+            },
+            slot::Type::Int => {
+                let value = *(data_ptr as *const i32);
+                format!("{}", value)
+            },
+            slot::Type::UInt => {
+                let value = *(data_ptr as *const u32);
+                format!("{}", value)
+            },
+            slot::Type::Double => {
+                let value = *(data_ptr as *const f64);
+                format!("{}", value)
+            },
+            slot::Type::Vec2 => {
+                let values = std::slice::from_raw_parts(data_ptr as *const f32, 2);
+                format!("{} {}", values[0], values[1])
+            },
+            slot::Type::Vec3 => {
+                let values = std::slice::from_raw_parts(data_ptr as *const f32, 3);
+                format!("{} {} {}", values[0], values[1], values[2])
+            },
+            slot::Type::Vec4 => {
+                let values = std::slice::from_raw_parts(data_ptr as *const f32, 4);
+                format!("{} {} {} {}", values[0], values[1], values[2], values[3])
+            },
+            _ => format!("(unsupported type: {:?})", slot_type),
+        }
     }
 }

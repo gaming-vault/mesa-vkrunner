@@ -130,6 +130,16 @@ pub(crate) enum Operation {
         depth: f32,
         stencil: u32,
     },
+    PrintBufferValues {
+        desc_set: u32,
+        binding: u32,
+        buffer_type: BufferType,
+        slot_type: slot::Type,
+        layout: slot::Layout,
+        offset: usize,
+        count: usize,
+        original_command: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -1224,6 +1234,48 @@ impl<'a> Loader<'a> {
         Ok(())
     }
 
+    fn process_print_buffer_values(
+        &mut self,
+        desc_set: u32,
+        binding: u32,
+        buffer_type: BufferType,
+        line: &str,
+    ) -> Result<(), LoadError> {
+        let original_line = line.trim();
+        let (value_type, line) = self.parse_glsl_type(line)?;
+        let (offset, line) = self.parse_u32(line)?;
+        
+        let count = if line.trim().is_empty() {
+            1
+        } else {
+            let (count, _) = self.parse_u32(line)?;
+            count as usize
+        };
+
+        self.commands.push(Command {
+            line_num: self.stream.line_num(),
+            op: Operation::PrintBufferValues {
+                desc_set,
+                binding,
+                buffer_type,
+                slot_type: value_type,
+                layout: self.layout_for_buffer_type(buffer_type),
+                offset: offset as usize,
+                count,
+                original_command: format!("{} {} print {}", 
+                    match buffer_type {
+                        BufferType::Ubo => "ubo",
+                        BufferType::Ssbo => "ssbo",
+                    },
+                    if desc_set == 0 { binding.to_string() } else { format!("{}:{}", desc_set, binding) },
+                    original_line
+                ),
+            },
+        });
+
+        Ok(())
+    }
+
     fn process_set_buffer_size(
         &mut self,
         desc_set: u32,
@@ -1677,6 +1729,14 @@ impl<'a> Loader<'a> {
 
         if let Some(line) = strip_word_prefix(line, "subdata") {
             self.process_set_buffer_subdata(
+                desc_set,
+                binding,
+                buffer_type,
+                line
+            )?;
+            Ok(MatchResult::Matched)
+        } else if let Some(line) = strip_word_prefix(line, "print") {
+            self.process_print_buffer_values(
                 desc_set,
                 binding,
                 buffer_type,
