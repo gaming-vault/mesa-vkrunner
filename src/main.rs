@@ -73,6 +73,7 @@ enum ArgumentType {
     String,
     StringArray,
     Integer,
+    OptionalFilename,
 }
 
 #[derive(Debug)]
@@ -82,6 +83,7 @@ enum ArgumentValue {
     String(OsString),
     StringArray(Vec<String>),
     Integer(u32),
+    OptionalFilename(Option<OsString>),
 }
 
 type OptValues = HashMap<&'static str, ArgumentValue>;
@@ -176,8 +178,9 @@ static QUIET_OPTION: &'static str = "quiet";
 static DEVICE_ID_OPTION: &'static str = "device-id";
 static DEVICE_LIST_OPTION: &'static str = "device-list";
 static DEVICE_NAME_OPTION: &'static str = "device-name";
+static DUMP_BUFFERS_OPTION: &'static str = "dump-buffers";
 
-static OPTIONS: [Opt; 10] = [
+static OPTIONS: [Opt; 11] = [
     Opt {
         short: Some('h'),
         long: HELP_OPTION,
@@ -248,6 +251,13 @@ static OPTIONS: [Opt; 10] = [
         help: "Select device by name (partial match allowed)",
         argument_name: Some("NAME"),
         argument_type: ArgumentType::String,
+    },
+    Opt {
+        short: None,
+        long: DUMP_BUFFERS_OPTION,
+        help: "Dump all buffers to stdout or optional file",
+        argument_name: Some("[FILE]"),
+        argument_type: ArgumentType::OptionalFilename,
     },
 ];
 
@@ -377,6 +387,14 @@ fn process_argument<I>(
                 None => return Err(OptError::InvalidUtf8(opt)),
             }
         },
+        ArgumentType::OptionalFilename => {
+            // For optional filename, opt_arg is provided if there's =filename
+            let filename = opt_arg.map(|arg| arg.into());
+            values.insert(
+                opt.long,
+                ArgumentValue::OptionalFilename(filename),
+            );
+        },
     }
 
     Ok(())
@@ -485,6 +503,12 @@ impl<'a> InspectData<'a> {
                 },
                 _ => None,
             },
+            dump_buffers_filename: match options.values.get(DUMP_BUFFERS_OPTION) {
+                Some(ArgumentValue::OptionalFilename(filename_opt)) => {
+                    Some(filename_opt.as_ref().map(|f| f.as_ref()))
+                },
+                _ => None,
+            },
             failed: false,
         }
     }
@@ -520,6 +544,7 @@ struct InspectData<'a> {
     image_filename: Option<&'a OsStr>,
     buffer_filename: Option<&'a OsStr>,
     buffer_binding: Option<u32>,
+    dump_buffers_filename: Option<Option<&'a OsStr>>,
     failed: bool,
 }
 
@@ -605,6 +630,61 @@ fn write_buffer(
     Ok(())
 }
 
+fn write_all_buffers(
+    data: &inspect::Data,
+    filename: Option<&OsStr>,
+) -> Result<(), Error> {
+    let buffers = unsafe {
+        std::slice::from_raw_parts(data.buffers, data.n_buffers)
+    };
+
+    if buffers.is_empty() {
+        return Err(Error::NoBuffers);
+    }
+
+    use std::io::Write;
+
+    let mut output: Box<dyn Write> = match filename {
+        Some(filename) => Box::new(BufWriter::new(File::create(filename)?)),
+        None => Box::new(io::stdout()),
+    };
+
+    for (i, buffer) in buffers.iter().enumerate() {
+        if i > 0 {
+            writeln!(&mut output)?;
+        }
+
+        writeln!(
+            &mut output,
+            "Buffer binding {} ({} bytes):",
+            buffer.binding,
+            buffer.size
+        )?;
+
+        let buffer_data = unsafe {
+            std::slice::from_raw_parts(
+                buffer.data as *const u8,
+                buffer.size,
+            )
+        };
+
+        for (offset, chunk) in buffer_data.chunks(16).enumerate() {
+            write!(&mut output, "{:08x}: ", offset * 16)?;
+
+            for (i, &byte) in chunk.iter().enumerate() {
+                if i == 8 {
+                    write!(&mut output, " ")?;
+                }
+                write!(&mut output, "{:02x} ", byte)?;
+            }
+
+            writeln!(&mut output)?;
+        }
+    }
+
+    Ok(())
+}
+
 extern "C" fn inspect_cb(data: &inspect::Data, user_data: *mut c_void) {
     let inspect_data = unsafe { &mut *(user_data as *mut InspectData) };
 
@@ -620,6 +700,16 @@ extern "C" fn inspect_cb(data: &inspect::Data, user_data: *mut c_void) {
 
     if let Some(filename) = inspect_data.buffer_filename {
         match write_buffer(&data, filename, inspect_data.buffer_binding) {
+            Err(e) => {
+                eprintln!("{}", e);
+                inspect_data.failed = true;
+            },
+            Ok(()) => (),
+        }
+    }
+
+    if let Some(filename_opt) = inspect_data.dump_buffers_filename {
+        match write_all_buffers(&data, filename_opt) {
             Err(e) => {
                 eprintln!("{}", e);
                 inspect_data.failed = true;

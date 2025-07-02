@@ -449,6 +449,7 @@ ubo 0 subdata int 0 \
         --device-id   DEVID    Select the Vulkan device
         --device-list          List all available Vulkan devices
         --device-name NAME     Select device by name (partial match allowed)
+        --dump-buffers [FILE]  Dump all buffers to stdout or optional file
 
 ## Precompiling shaders
 
