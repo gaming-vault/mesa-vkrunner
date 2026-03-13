@@ -13,7 +13,7 @@ variables:
 .vkrunner.fedora:42:
   variables:
     FDO_DISTRIBUTION_VERSION: 42
-    FDO_DISTRIBUTION_TAG: '2025-04-17.1'
+    FDO_DISTRIBUTION_TAG: '2026-03-13.0'
 
 build-fedora-container:
   extends:
@@ -21,12 +21,20 @@ build-fedora-container:
   - .vkrunner.fedora:42
   stage: prep
   variables:
-    FDO_DISTRIBUTION_PACKAGES: "cargo bindgen-cli glslang"
+    FDO_DISTRIBUTION_PACKAGES: "cargo bindgen-cli glslang rust-std-static.i686"
 
-cargo-test:
+cargo-test-x86_64:
   extends:
   - .fdo.distribution-image@fedora
   - .vkrunner.fedora:42
   stage: test
   script:
     - cargo test
+
+cargo-test-i686:
+  extends:
+  - .fdo.distribution-image@fedora
+  - .vkrunner.fedora:42
+  stage: test
+  script:
+    - cargo test --target i686-unknown-linux-gnu
