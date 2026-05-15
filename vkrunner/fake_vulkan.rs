@@ -68,9 +68,15 @@ pub struct PhysicalDeviceInfo {
     pub queue_families: Vec<vk::VkQueueFamilyProperties>,
     pub extensions: Vec<vk::VkExtensionProperties>,
     pub format_properties: HashMap<vk::VkFormat, vk::VkFormatProperties>,
-    // Two random extension feature sets to report when asked
+    // Extension feature/property sets to report when asked
     pub shader_atomic: vk::VkPhysicalDeviceShaderAtomicInt64FeaturesKHR,
     pub multiview: vk::VkPhysicalDeviceMultiviewFeaturesKHR,
+    pub cooperative_matrix_features: vk::VkPhysicalDeviceCooperativeMatrixFeaturesKHR,
+    pub cooperative_matrix2_features: vk::VkPhysicalDeviceCooperativeMatrix2FeaturesNV,
+    pub cooperative_matrix2_properties: vk::VkPhysicalDeviceCooperativeMatrix2PropertiesNV,
+    pub cooperative_matrix: Vec<vk::VkCooperativeMatrixPropertiesKHR>,
+    pub cooperative_matrix_flexible_dimensions:
+        Vec<vk::VkCooperativeMatrixFlexibleDimensionsPropertiesNV>,
 }
 
 impl PhysicalDeviceInfo {
@@ -105,6 +111,11 @@ impl Default for PhysicalDeviceInfo {
             extensions: Vec::new(),
             shader_atomic: Default::default(),
             multiview: Default::default(),
+            cooperative_matrix_features: Default::default(),
+            cooperative_matrix2_features: Default::default(),
+            cooperative_matrix2_properties: Default::default(),
+            cooperative_matrix: Vec::new(),
+            cooperative_matrix_flexible_dimensions: Vec::new(),
         }
     }
 }
@@ -113,6 +124,12 @@ const ATOMIC_TYPE: vk::VkStructureType =
     vk::VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_ATOMIC_INT64_FEATURES_KHR;
 const MULTIVIEW_TYPE: vk::VkStructureType =
     vk::VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MULTIVIEW_FEATURES_KHR;
+const COOPERATIVE_MATRIX_TYPE: vk::VkStructureType =
+    vk::VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_COOPERATIVE_MATRIX_FEATURES_KHR;
+const COOPERATIVE_MATRIX2_TYPE: vk::VkStructureType =
+    vk::VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_COOPERATIVE_MATRIX_2_FEATURES_NV;
+const COOPERATIVE_MATRIX2_PROPERTIES_TYPE: vk::VkStructureType =
+    vk::VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_COOPERATIVE_MATRIX_2_PROPERTIES_NV;
 
 #[derive(Debug, Clone)]
 pub struct GraphicsPipelineCreateInfo {
@@ -449,6 +466,18 @@ impl FakeVulkan {
                 type T = vk::PFN_vkGetPhysicalDeviceQueueFamilyProperties;
                 transmute::<T, _>(Some(
                     FakeVulkan::get_physical_device_queue_family_properties
+                ))
+            },
+            "vkGetPhysicalDeviceCooperativeMatrixPropertiesKHR" => unsafe {
+                type T = vk::PFN_vkGetPhysicalDeviceCooperativeMatrixPropertiesKHR;
+                transmute::<T, _>(Some(
+                    FakeVulkan::get_physical_device_cooperative_matrix_properties_khr
+                ))
+            },
+            "vkGetPhysicalDeviceCooperativeMatrixFlexibleDimensionsPropertiesNV" => unsafe {
+                type T = vk::PFN_vkGetPhysicalDeviceCooperativeMatrixFlexibleDimensionsPropertiesNV;
+                transmute::<T, _>(Some(
+                    FakeVulkan::get_physical_device_cooperative_matrix_flexible_dimensions_properties_nv
                 ))
             },
             "vkGetDeviceQueue" => unsafe {
@@ -946,6 +975,29 @@ impl FakeVulkan {
             );
 
             (*properties_out).properties = device.properties.clone();
+
+            let mut struct_ptr = (*properties_out).pNext.cast::<u8>();
+            while !struct_ptr.is_null() {
+                let (struct_type, next_ptr) =
+                    FakeVulkan::extract_struct_data(struct_ptr);
+
+                match struct_type {
+                    COOPERATIVE_MATRIX2_PROPERTIES_TYPE => {
+                        let out = &mut *(struct_ptr
+                            as *mut vk::VkPhysicalDeviceCooperativeMatrix2PropertiesNV);
+                        let props = &device.cooperative_matrix2_properties;
+                        out.cooperativeMatrixWorkgroupScopeMaxWorkgroupSize =
+                            props.cooperativeMatrixWorkgroupScopeMaxWorkgroupSize;
+                        out.cooperativeMatrixFlexibleDimensionsMaxDimension =
+                            props.cooperativeMatrixFlexibleDimensionsMaxDimension;
+                        out.cooperativeMatrixWorkgroupScopeReservedSharedMemory =
+                            props.cooperativeMatrixWorkgroupScopeReservedSharedMemory;
+                    }
+                    _ => (),
+                }
+
+                struct_ptr = next_ptr;
+            }
         }
     }
 
@@ -1032,6 +1084,19 @@ impl FakeVulkan {
                     device.multiview.multiviewGeometryShader,
                     device.multiview.multiviewTessellationShader,
                 ],
+                COOPERATIVE_MATRIX_TYPE => vec![
+                    device.cooperative_matrix_features.cooperativeMatrix,
+                    device.cooperative_matrix_features.cooperativeMatrixRobustBufferAccess,
+                ],
+                COOPERATIVE_MATRIX2_TYPE => vec![
+                    device.cooperative_matrix2_features.cooperativeMatrixWorkgroupScope,
+                    device.cooperative_matrix2_features.cooperativeMatrixFlexibleDimensions,
+                    device.cooperative_matrix2_features.cooperativeMatrixReductions,
+                    device.cooperative_matrix2_features.cooperativeMatrixConversions,
+                    device.cooperative_matrix2_features.cooperativeMatrixPerElementOperations,
+                    device.cooperative_matrix2_features.cooperativeMatrixTensorAddressing,
+                    device.cooperative_matrix2_features.cooperativeMatrixBlockLoads,
+                ],
                 _ => unreachable!("unexpected struct type {}", struct_type),
             };
 
@@ -1062,6 +1127,44 @@ impl FakeVulkan {
             property_count_out,
             properties,
         );
+    }
+
+    extern "C" fn get_physical_device_cooperative_matrix_properties_khr(
+        physical_device: vk::VkPhysicalDevice,
+        property_count_out: *mut u32,
+        properties: *mut vk::VkCooperativeMatrixPropertiesKHR,
+    ) -> vk::VkResult {
+        let fake_vulkan = FakeVulkan::current();
+
+        let device_num = fake_vulkan.physical_device_to_index(physical_device);
+        let device = &fake_vulkan.physical_devices[device_num];
+
+        FakeVulkan::copy_with_count(
+            &device.cooperative_matrix,
+            property_count_out,
+            properties,
+        );
+
+        vk::VK_SUCCESS
+    }
+
+    extern "C" fn get_physical_device_cooperative_matrix_flexible_dimensions_properties_nv(
+        physical_device: vk::VkPhysicalDevice,
+        property_count_out: *mut u32,
+        properties: *mut vk::VkCooperativeMatrixFlexibleDimensionsPropertiesNV,
+    ) -> vk::VkResult {
+        let fake_vulkan = FakeVulkan::current();
+
+        let device_num = fake_vulkan.physical_device_to_index(physical_device);
+        let device = &fake_vulkan.physical_devices[device_num];
+
+        FakeVulkan::copy_with_count(
+            &device.cooperative_matrix_flexible_dimensions,
+            property_count_out,
+            properties,
+        );
+
+        vk::VK_SUCCESS
     }
 
     #[inline]

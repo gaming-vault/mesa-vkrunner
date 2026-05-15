@@ -784,7 +784,164 @@ impl Requirements {
         }
     }
 
-    fn check_cooperative_matrix(&self, vkinst: &vulkan_funcs::Instance, device: vk::VkPhysicalDevice) -> Result<(), Error> {
+    fn optional_matches<T: PartialEq>(required: Option<T>, actual: T) -> bool {
+        match required {
+            Some(v) => v == actual,
+            None => true,
+        }
+    }
+
+    fn cooperative_matrix_req_matches_property(
+        req: &CooperativeMatrix,
+        prop: &vk::VkCooperativeMatrixPropertiesKHR,
+    ) -> bool {
+        Requirements::optional_matches(req.m_size, prop.MSize)
+            && Requirements::optional_matches(req.n_size, prop.NSize)
+            && Requirements::optional_matches(req.k_size, prop.KSize)
+            && Requirements::optional_matches(req.a_type, prop.AType)
+            && Requirements::optional_matches(req.b_type, prop.BType)
+            && Requirements::optional_matches(req.c_type, prop.CType)
+            && Requirements::optional_matches(req.result_type, prop.ResultType)
+            && Requirements::optional_matches(
+                req.saturating_accumulation,
+                prop.saturatingAccumulation,
+            )
+            && Requirements::optional_matches(req.scope, prop.scope)
+    }
+
+    fn optional_matches_granularity(
+        required: Option<u32>,
+        granularity: u32,
+        max_dimension: Option<u32>,
+    ) -> bool {
+        match required {
+            Some(v) => {
+                granularity != 0
+                    && v % granularity == 0
+                    && max_dimension.map_or(true, |max| v <= max)
+            }
+            None => true,
+        }
+    }
+
+    fn cooperative_matrix_req_matches_flexible_property(
+        req: &CooperativeMatrix,
+        prop: &vk::VkCooperativeMatrixFlexibleDimensionsPropertiesNV,
+        max_dimension: Option<u32>,
+    ) -> bool {
+        Requirements::optional_matches_granularity(
+            req.m_size,
+            prop.MGranularity,
+            max_dimension,
+        )
+            && Requirements::optional_matches_granularity(
+                req.n_size,
+                prop.NGranularity,
+                max_dimension,
+            )
+            && Requirements::optional_matches_granularity(
+                req.k_size,
+                prop.KGranularity,
+                max_dimension,
+            )
+            && Requirements::optional_matches(req.a_type, prop.AType)
+            && Requirements::optional_matches(req.b_type, prop.BType)
+            && Requirements::optional_matches(req.c_type, prop.CType)
+            && Requirements::optional_matches(req.result_type, prop.ResultType)
+            && Requirements::optional_matches(
+                req.saturating_accumulation,
+                prop.saturatingAccumulation,
+            )
+            && Requirements::optional_matches(req.scope, prop.scope)
+    }
+
+    fn feature_is_required(&self, name: &str) -> bool {
+        match find_feature(name) {
+            Some((extension_num, feature_num)) => self
+                .features
+                .get(&extension_num)
+                .map(|features| features[feature_num])
+                .unwrap_or(false),
+            None => false,
+        }
+    }
+
+    fn cooperative_matrix_flexible_dimensions_max_dimension(
+        &self,
+        vkinst: &vulkan_funcs::Instance,
+        device: vk::VkPhysicalDevice,
+    ) -> Option<u32> {
+        let get_properties2 = vkinst.vkGetPhysicalDeviceProperties2?;
+
+        let mut coop_mat2_props = vk::VkPhysicalDeviceCooperativeMatrix2PropertiesNV {
+            sType: vk::VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_COOPERATIVE_MATRIX_2_PROPERTIES_NV,
+            ..Default::default()
+        };
+        let mut props = vk::VkPhysicalDeviceProperties2 {
+            sType: vk::VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2,
+            pNext: ptr::addr_of_mut!(coop_mat2_props).cast(),
+            ..Default::default()
+        };
+
+        unsafe {
+            get_properties2(
+                device,
+                &mut props as *mut vk::VkPhysicalDeviceProperties2,
+            );
+        }
+
+        Some(coop_mat2_props.cooperativeMatrixFlexibleDimensionsMaxDimension)
+    }
+
+    fn get_cooperative_matrix_flexible_dimension_properties(
+        &self,
+        vkinst: &vulkan_funcs::Instance,
+        device: vk::VkPhysicalDevice,
+    ) -> Vec<vk::VkCooperativeMatrixFlexibleDimensionsPropertiesNV> {
+        if !self.feature_is_required("cooperativeMatrixFlexibleDimensions") {
+            return Vec::new();
+        }
+
+        let get_flexible_properties =
+            match vkinst.vkGetPhysicalDeviceCooperativeMatrixFlexibleDimensionsPropertiesNV {
+                Some(func) => func,
+                None => return Vec::new(),
+            };
+
+        let mut count = 0u32;
+
+        unsafe {
+            get_flexible_properties(
+                device,
+                ptr::addr_of_mut!(count),
+                ptr::null_mut(),
+            );
+        }
+
+        let mut props = Vec::<vk::VkCooperativeMatrixFlexibleDimensionsPropertiesNV>::new();
+        props.resize_with(count as usize, Default::default);
+
+        for prop in &mut props {
+            prop.sType =
+                vk::VK_STRUCTURE_TYPE_COOPERATIVE_MATRIX_FLEXIBLE_DIMENSIONS_PROPERTIES_NV;
+        }
+
+        unsafe {
+            get_flexible_properties(
+                device,
+                ptr::addr_of_mut!(count),
+                props.as_mut_ptr(),
+            );
+        }
+
+        props
+    }
+
+    fn check_cooperative_matrix(
+        &self,
+        vkinst: &vulkan_funcs::Instance,
+        device: vk::VkPhysicalDevice,
+    ) -> Result<(), Error> {
         if self.cooperative_matrix_reqs.len() == 0 {
             return Ok(());
         }
@@ -814,59 +971,29 @@ impl Requirements {
             );
         }
 
+        let flexible_props =
+            self.get_cooperative_matrix_flexible_dimension_properties(vkinst, device);
+        let max_flexible_dimension = if flexible_props.is_empty() {
+            None
+        } else {
+            self.cooperative_matrix_flexible_dimensions_max_dimension(vkinst, device)
+        };
+
         for req in &self.cooperative_matrix_reqs {
-            let mut found = false;
-            for prop in &props {
-                if let Some(m) = req.m_size {
-                    if m != prop.MSize {
-                        continue
-                    }
-                }
-                if let Some(n) = req.n_size {
-                    if n != prop.NSize {
-                        continue
-                    }
-                }
-                if let Some(k) = req.k_size {
-                    if k != prop.KSize {
-                        continue
-                    }
-                }
-                if let Some(a) = req.a_type {
-                    if a != prop.AType {
-                        continue
-                    }
-                }
-                if let Some(b) = req.b_type {
-                    if b != prop.BType {
-                        continue
-                    }
-                }
-                if let Some(c) = req.c_type {
-                    if c != prop.CType {
-                        continue
-                    }
-                }
-                if let Some(result) = req.result_type {
-                    if result != prop.ResultType {
-                        continue
-                    }
-                }
-                if let Some(sa) = req.saturating_accumulation {
-                    if sa != prop.saturatingAccumulation {
-                        continue
-                    }
-                }
-                if let Some(scope) = req.scope {
-                    if scope != prop.scope {
-                        continue
-                    }
-                }
-                found = true;
-                break
-            }
+            let found = props.iter().any(|prop| {
+                Requirements::cooperative_matrix_req_matches_property(req, prop)
+            }) || flexible_props.iter().any(|prop| {
+                Requirements::cooperative_matrix_req_matches_flexible_property(
+                    req,
+                    prop,
+                    max_flexible_dimension,
+                )
+            });
+
             if !found {
-                return Err(Error::MissingCooperativeMatrixProperties(req.line.clone()));
+                return Err(Error::MissingCooperativeMatrixProperties(
+                    req.line.clone(),
+                ));
             }
         }
 
@@ -1523,6 +1650,105 @@ mod test {
             reqs.check(&data.vkinst, data.device),
             Ok(()),
         ));
+    }
+
+    #[test]
+    fn test_check_cooperative_matrix_flexible_dimensions() {
+        let mut data = FakeVulkanData::new();
+        let mut reqs = Requirements::new();
+
+        reqs.add("VK_KHR_cooperative_matrix");
+        reqs.add("cooperativeMatrix");
+        reqs.add_cooperative_matrix_req(CooperativeMatrix {
+            m_size: Some(24),
+            n_size: Some(32),
+            k_size: Some(12),
+            a_type: Some(vk::VK_COMPONENT_TYPE_FLOAT32_KHR),
+            b_type: Some(vk::VK_COMPONENT_TYPE_FLOAT32_KHR),
+            c_type: Some(vk::VK_COMPONENT_TYPE_FLOAT32_KHR),
+            result_type: Some(vk::VK_COMPONENT_TYPE_FLOAT32_KHR),
+            saturating_accumulation: Some(vk::VK_FALSE),
+            scope: Some(vk::VK_SCOPE_SUBGROUP_KHR),
+            line: "m=24 n=32 k=12 a=float b=float c=float result=float".to_string(),
+        });
+
+        let device = &mut data.fake_vulkan.physical_devices[0];
+        device.add_extension("VK_KHR_cooperative_matrix");
+        device.add_extension("VK_NV_cooperative_matrix2");
+        device.cooperative_matrix_features.cooperativeMatrix = vk::VK_TRUE;
+        device.cooperative_matrix2_features.cooperativeMatrixFlexibleDimensions =
+            vk::VK_TRUE;
+        device.cooperative_matrix2_properties
+            .cooperativeMatrixFlexibleDimensionsMaxDimension = 64;
+        device.cooperative_matrix_flexible_dimensions.push(
+            vk::VkCooperativeMatrixFlexibleDimensionsPropertiesNV {
+                MGranularity: 8,
+                NGranularity: 16,
+                KGranularity: 4,
+                AType: vk::VK_COMPONENT_TYPE_FLOAT32_KHR,
+                BType: vk::VK_COMPONENT_TYPE_FLOAT32_KHR,
+                CType: vk::VK_COMPONENT_TYPE_FLOAT32_KHR,
+                ResultType: vk::VK_COMPONENT_TYPE_FLOAT32_KHR,
+                saturatingAccumulation: vk::VK_FALSE,
+                scope: vk::VK_SCOPE_SUBGROUP_KHR,
+                ..Default::default()
+            },
+        );
+
+        match reqs.check(&data.vkinst, data.device) {
+            Ok(()) => unreachable!("flexible dimensions were not enabled"),
+            Err(e) => assert!(matches!(
+                e,
+                Error::MissingCooperativeMatrixProperties(_),
+            )),
+        };
+
+        reqs.add("cooperativeMatrixFlexibleDimensions");
+
+        assert!(matches!(
+            reqs.check(&data.vkinst, data.device),
+            Ok(()),
+        ));
+
+        data.fake_vulkan.physical_devices[0]
+            .cooperative_matrix2_properties
+            .cooperativeMatrixFlexibleDimensionsMaxDimension = 16;
+
+        match reqs.check(&data.vkinst, data.device) {
+            Ok(()) => unreachable!("cooperative matrix dimensions exceed max"),
+            Err(e) => assert!(matches!(
+                e,
+                Error::MissingCooperativeMatrixProperties(_),
+            )),
+        };
+
+        data.fake_vulkan.physical_devices[0]
+            .cooperative_matrix2_properties
+            .cooperativeMatrixFlexibleDimensionsMaxDimension = 64;
+        data.fake_vulkan.physical_devices[0]
+            .cooperative_matrix_flexible_dimensions[0].MGranularity = 7;
+
+        match reqs.check(&data.vkinst, data.device) {
+            Ok(()) => unreachable!("m_size 24 is not divisible by granularity 7"),
+            Err(e) => assert!(matches!(
+                e,
+                Error::MissingCooperativeMatrixProperties(_),
+            )),
+        };
+
+        data.fake_vulkan.physical_devices[0]
+            .cooperative_matrix_flexible_dimensions[0].MGranularity = 8;
+        data.fake_vulkan.physical_devices[0]
+            .cooperative_matrix_flexible_dimensions[0].AType =
+            vk::VK_COMPONENT_TYPE_FLOAT16_KHR;
+
+        match reqs.check(&data.vkinst, data.device) {
+            Ok(()) => unreachable!("AType mismatch should fail"),
+            Err(e) => assert!(matches!(
+                e,
+                Error::MissingCooperativeMatrixProperties(_),
+            )),
+        };
     }
 
     #[test]

@@ -396,7 +396,9 @@ for each item, e.g. `m=16 a=float`. The items available are `m=`, `n=`
 and `k=` for the matrix sizes; `a=`, `b=`, `c=` and `result=` for the
 element types of each matrix; `saturating_accumulation=true|false` and
 `scope=` for extra options. See Vulkan documentation for
-`VkCooperativeMatrixPropertiesKHR` for more details.
+`VkCooperativeMatrixPropertiesKHR` for more details. If the
+`cooperativeMatrixFlexibleDimensions` feature is required, the matrix sizes
+can also be fulfilled by `VkCooperativeMatrixFlexibleDimensionsPropertiesNV`.
 
 If an item is not specified, it will match any value available. If
 multiple different configurations are required, use multiple
