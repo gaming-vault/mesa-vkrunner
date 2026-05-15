@@ -841,7 +841,7 @@ impl<'a> Loader<'a> {
                     _ => return Err(error_at_line!(self, "When present, saturating_accumulation needs to be either 'false' or 'true'; found invalid value '{}'", v.trim())),
                     }
             } else if let Some(v) = p.strip_prefix("scope=") {
-                req.result_type = Some(self.parse_scope(v)?);
+                req.scope = Some(self.parse_scope(v)?);
             } else {
                 return Err(error_at_line!(self, "Invalid cooperative matrix requirement '{}'", p));
             }
