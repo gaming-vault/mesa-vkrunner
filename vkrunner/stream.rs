@@ -83,7 +83,7 @@ impl<'a> Stream<'a> {
     /// stream is a file source and opening the file fails. In that
     /// case the returned [StreamError] will contain an
     /// [io::Error](std::io::Error).
-    pub fn new(source: &source::Source) -> Result<Stream, StreamError> {
+    pub fn new(source: &source::Source) -> Result<Stream<'_>, StreamError> {
         let reader = match source.data() {
             source::Data::File { filename } => {
                 let file = fs::File::open(filename)?;

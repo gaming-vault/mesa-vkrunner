@@ -456,7 +456,7 @@ fn vk_component_type_from_name(type_name: &str) -> Option<vk::VkComponentTypeKHR
 }
 
 impl<'a> Loader<'a> {
-    fn new(source: &Source) -> Result<Loader, LoadError> {
+    fn new(source: &Source) -> Result<Loader<'_>, LoadError> {
         Ok(Loader {
             stream: Stream::new(source)?,
             current_section: Section::None,

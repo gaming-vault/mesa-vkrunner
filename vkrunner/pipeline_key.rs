@@ -148,7 +148,7 @@ impl Key {
 
     fn find_prop(
         property: &str
-    ) -> Result<&'static Property, SetPropertyError> {
+    ) -> Result<&'static Property, SetPropertyError<'_>> {
         PROPERTIES.binary_search_by(|p| p.name.cmp(property))
             .and_then(|pos| Ok(&PROPERTIES[pos]))
             .or_else(|_| Err(SetPropertyError::NotFound { property }))

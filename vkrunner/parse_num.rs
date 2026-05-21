@@ -64,7 +64,7 @@ fn is_octal_prefix(prefix: &str) -> bool {
         && prefix.as_bytes()[1].is_ascii_digit()
 }
 
-fn analyse_num(mut s: &str) -> NumAnalysis {
+fn analyse_num(mut s: &str) -> NumAnalysis<'_> {
     // skip only ASCII spaces and tabs
     while !s.is_empty() &&
         (s.as_bytes()[0] == b' ' || s.as_bytes()[0] == b'\t')

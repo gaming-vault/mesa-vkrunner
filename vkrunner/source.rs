@@ -88,7 +88,7 @@ impl Source {
     /// Return an iterator over the token replacements that were
     /// previously set with
     /// [add_token_replacement](Source::add_token_replacement).
-    pub(crate) fn token_replacements(&self) -> TokenReplacementIter {
+    pub(crate) fn token_replacements(&self) -> TokenReplacementIter<'_> {
         self.token_replacements.iter()
     }
 
