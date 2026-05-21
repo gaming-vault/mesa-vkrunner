@@ -124,6 +124,8 @@ static EXTENSIONS: [Extension; 30] = [
         struct_type: vk::VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_BFLOAT16_FEATURES_KHR,
         features: &[
             "shaderBFloat16Type",
+            "shaderBFloat16DotProduct",
+            "shaderBFloat16CooperativeMatrix",
         ],
     },
     Extension {
