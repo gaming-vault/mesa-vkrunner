@@ -26,7 +26,7 @@ done
 
 if [ -z "$SKIP_DOWNLOAD" ]; then
     VULKAN_HEADERS=$(mktemp -d)
-    git clone https://github.com/KhronosGroup/Vulkan-Headers.git "$VULKAN_HEADERS"
+    git clone https://github.com/KhronosGroup/Vulkan-Headers.git "$VULKAN_HEADERS" --depth=1
     git -C "$VULKAN_HEADERS" log -1
 
     cp -f $VULKAN_HEADERS/include/vk_video/*.h include/vk_video/
