@@ -27,8 +27,15 @@
 #![allow(non_snake_case)]
 
 mod bindings {
+
 #![allow(unused_imports)]
-include!("vulkan_bindings.rs");
+
+#[cfg(target_pointer_width = "64")]
+include!("vulkan_bindings_64.rs");
+
+#[cfg(target_pointer_width = "32")]
+include!("vulkan_bindings_32.rs");
+
 }
 
 pub use self::bindings::*;

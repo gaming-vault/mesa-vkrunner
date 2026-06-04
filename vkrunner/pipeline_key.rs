@@ -87,7 +87,11 @@ struct EnumValue {
     value: i32,
 }
 
-include!{"enum_table.rs"}
+#[cfg(target_pointer_width = "64")]
+include!{"enum_table_64.rs"}
+
+#[cfg(target_pointer_width = "32")]
+include!{"enum_table_32.rs"}
 
 /// A set of properties that can be used to create a VkPipeline. The
 /// intention is that this will work as a key so that the program can
