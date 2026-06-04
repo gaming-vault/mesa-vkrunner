@@ -40,12 +40,13 @@ bindgen \
     --no-prepend-enum-name \
     --no-layout-tests \
     --with-derive-default \
-    include/vulkan/vulkan.h > vkrunner/vulkan_bindings.rs
+    include/vulkan/vulkan.h > vkrunner/vulkan_bindings.rs \
+    -- -Iinclude/
 
 # TODO: Most of these scripts should be using the registry/vk.xml instead of
 # parsing the C headers.
 
-echo | gcc -include "./include/vulkan/vulkan.h" -E - | vkrunner/make-enums.py > vkrunner/enum_table.rs
+echo | gcc -Iinclude/ -include "./include/vulkan/vulkan.h" -E - | vkrunner/make-enums.py > vkrunner/enum_table.rs
 vkrunner/make-features.py < include/vulkan/vulkan_core.h > vkrunner/features.rs
 vkrunner/make-formats.py < include/vulkan/vulkan_core.h > vkrunner/format_table.rs
 vkrunner/make-pipeline-key-data.py > vkrunner/pipeline_key_data.rs
