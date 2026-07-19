@@ -43,6 +43,8 @@ const TOPOLOGY_PROP_NUM: usize = ${next(p for p in props
                                         if p.name == "topology").num};
 const PATCH_CONTROL_POINTS_PROP_NUM: usize = ${
     next(p for p in props if p.name == "patchControlPoints").num};
+const ALPHA_TO_COVERAGE_ENABLE_PROP_NUM: usize = ${
+    next(p for p in props if p.name == "alphaToCoverageEnable").num};
 
 static PROPERTIES: [Property; ${len(props)}] = [
 % for prop in sorted(props, key=lambda p: p.name):
@@ -177,6 +179,12 @@ STRUCTURES = [
                   Property("f32", "depthBiasClamp", "0.0"),
                   Property("f32", "depthBiasSlopeFactor", "0.0"),
                   Property("f32", "lineWidth", "1.0"),
+              ]),
+
+    Structure("VkPipelineMultisampleStateCreateInfo",
+              "pMultisampleState",
+              [
+                  Property("vk::VkBool32", "alphaToCoverageEnable", "false"),
               ]),
 
     Structure("VkPipelineColorBlendStateCreateInfo",

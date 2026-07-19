@@ -3013,12 +3013,23 @@ mod test {
         }
     }
 
+    fn pipeline_alpha_to_coverage(key: &pipeline_key::Key) -> vk::VkBool32 {
+        let create_info = key.to_create_info();
+        unsafe {
+            let create_info =
+                &*(create_info.as_ptr()
+                   as *const vk::VkGraphicsPipelineCreateInfo);
+            (*create_info.pMultisampleState).alphaToCoverageEnable
+        }
+    }
+
     #[test]
     fn test_pipeline_properties() {
         let script = script_from_string(
             "[test]\n\
              lineWidth 4.0\n\
              depthBiasClamp 8.0\n\
+             alphaToCoverageEnable true\n\
              draw rect 1 1 2 3\n\
              compute 1 1 1\n\
              \n\
@@ -3041,6 +3052,7 @@ mod test {
         );
         assert_eq!(pipeline_line_width(&script.pipeline_keys()[0]), 4.0);
         assert_eq!(pipeline_depth_bias_clamp(&script.pipeline_keys()[0]), 8.0);
+        assert_eq!(pipeline_alpha_to_coverage(&script.pipeline_keys()[0]), 1);
 
         assert_eq!(
             script.pipeline_keys()[1].pipeline_type(),

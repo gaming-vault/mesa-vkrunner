@@ -215,6 +215,7 @@ subsequent draw calls. Defaults to 3.
 > depthClampEnable, rasterizerDiscardEnable, polygonMode, cullMode,
 > frontFace, depthBiasEnable, depthBiasConstantFactor, depthBiasClamp,
 > depthBiasSlopeFactor, lineWidth, logicOpEnable, logicOp,
+> alphaToCoverageEnable,
 > blendEnable, srcColorBlendFactor, dstColorBlendFactor, colorBlendOp,
 > srcAlphaBlendFactor, dstAlphaBlendFactor, alphaBlendOp,
 > colorWriteMask, depthTestEnable, depthWriteEnable, depthCompareOp,

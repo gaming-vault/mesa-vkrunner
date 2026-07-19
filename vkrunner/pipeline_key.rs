@@ -135,6 +135,10 @@ impl Key {
             patch_control_points as i32;
     }
 
+    pub fn alpha_to_coverage_enable(&self) -> vk::VkBool32 {
+        self.bool_properties[ALPHA_TO_COVERAGE_ENABLE_PROP_NUM] as vk::VkBool32
+    }
+
     pub fn set_entrypoint(
         &mut self,
         stage: shader_stage::Stage,
@@ -343,6 +347,11 @@ impl Key {
                 &mut buf,
                 vk::VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO,
             );
+        let multisample =
+            Key::alloc_struct::<vk::VkPipelineMultisampleStateCreateInfo>(
+                &mut buf,
+                vk::VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO,
+            );
         let color_blend =
             Key::alloc_struct::<vk::VkPipelineColorBlendStateCreateInfo>(
                 &mut buf,
@@ -376,6 +385,8 @@ impl Key {
                 base_ptr.add(tessellation).cast();
             create_info.pRasterizationState =
                 base_ptr.add(rasterization).cast();
+            create_info.pMultisampleState =
+                base_ptr.add(multisample).cast();
             create_info.pColorBlendState =
                 base_ptr.add(color_blend).cast();
             create_info.pDepthStencilState =
@@ -396,6 +407,7 @@ impl Key {
     /// `VkPipelineInputAssemblyStateCreateInfo`,
     /// `VkPipelineTessellationStateCreateInfo`,
     /// `VkPipelineRasterizationStateCreateInfo`,
+    /// `VkPipelineMultisampleStateCreateInfo`,
     /// `VkPipelineColorBlendStateCreateInfo`,
     /// `VkPipelineColorBlendAttachmentState` and
     /// `VkPipelineDepthStencilStateCreateInfo` structs that it points
@@ -711,6 +723,10 @@ mod test {
                 (*create_info.pColorBlendState).sType,
                 vk::VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO,
             );
+            assert_eq!(
+                (*create_info.pMultisampleState).sType,
+                vk::VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO,
+            );
         }
     }
 
@@ -788,6 +804,7 @@ mod test {
              source: Rectangle, \
              entrypoints: [None, None, None, None, None, None], \
              alphaBlendOp: 0, \
+             alphaToCoverageEnable: false, \
              back.compareMask: -1, \
              back.compareOp: 7, \
              back.depthFailOp: 0, \

@@ -772,7 +772,7 @@ impl PipelineVec {
             sampleShadingEnable: vk::VK_FALSE,
             minSampleShading: 0.0,
             pSampleMask: ptr::null(),
-            alphaToCoverageEnable: vk::VK_FALSE,
+            alphaToCoverageEnable: key.alpha_to_coverage_enable(),
             alphaToOneEnable: vk::VK_FALSE,
         };
 
