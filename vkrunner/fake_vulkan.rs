@@ -71,6 +71,8 @@ pub struct PhysicalDeviceInfo {
     // Extension feature/property sets to report when asked
     pub shader_atomic: vk::VkPhysicalDeviceShaderAtomicInt64FeaturesKHR,
     pub multiview: vk::VkPhysicalDeviceMultiviewFeaturesKHR,
+    pub buffer_device_address: vk::VkPhysicalDeviceBufferDeviceAddressFeaturesKHR,
+    pub buffer_device_address_ext: vk::VkPhysicalDeviceBufferDeviceAddressFeaturesEXT,
     pub cooperative_matrix_features: vk::VkPhysicalDeviceCooperativeMatrixFeaturesKHR,
     pub cooperative_matrix2_features: vk::VkPhysicalDeviceCooperativeMatrix2FeaturesNV,
     pub cooperative_matrix2_properties: vk::VkPhysicalDeviceCooperativeMatrix2PropertiesNV,
@@ -111,6 +113,8 @@ impl Default for PhysicalDeviceInfo {
             extensions: Vec::new(),
             shader_atomic: Default::default(),
             multiview: Default::default(),
+            buffer_device_address: Default::default(),
+            buffer_device_address_ext: Default::default(),
             cooperative_matrix_features: Default::default(),
             cooperative_matrix2_features: Default::default(),
             cooperative_matrix2_properties: Default::default(),
@@ -1083,6 +1087,16 @@ impl FakeVulkan {
                     device.multiview.multiview,
                     device.multiview.multiviewGeometryShader,
                     device.multiview.multiviewTessellationShader,
+                ],
+                vk::VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_BUFFER_DEVICE_ADDRESS_FEATURES_KHR => vec![
+                    device.buffer_device_address.bufferDeviceAddress,
+                    device.buffer_device_address.bufferDeviceAddressCaptureReplay,
+                    device.buffer_device_address.bufferDeviceAddressMultiDevice,
+                ],
+                vk::VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_BUFFER_DEVICE_ADDRESS_FEATURES_EXT => vec![
+                    device.buffer_device_address_ext.bufferDeviceAddress,
+                    device.buffer_device_address_ext.bufferDeviceAddressCaptureReplay,
+                    device.buffer_device_address_ext.bufferDeviceAddressMultiDevice,
                 ],
                 COOPERATIVE_MATRIX_TYPE => vec![
                     device.cooperative_matrix_features.cooperativeMatrix,

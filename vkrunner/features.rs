@@ -39,9 +39,9 @@ static EXTENSIONS: [Extension; 40] = [
         ],
     },
     Extension {
-        name_bytes: vk::VK_EXT_BUFFER_DEVICE_ADDRESS_EXTENSION_NAME,
-        struct_size: mem::size_of::<vk::VkPhysicalDeviceBufferDeviceAddressFeaturesEXT>(),
-        struct_type: vk::VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_BUFFER_DEVICE_ADDRESS_FEATURES_EXT,
+        name_bytes: vk::VK_KHR_BUFFER_DEVICE_ADDRESS_EXTENSION_NAME,
+        struct_size: mem::size_of::<vk::VkPhysicalDeviceBufferDeviceAddressFeaturesKHR>(),
+        struct_type: vk::VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_BUFFER_DEVICE_ADDRESS_FEATURES_KHR,
         features: &[
             "bufferDeviceAddress",
             "bufferDeviceAddressCaptureReplay",
@@ -377,6 +377,19 @@ static EXTENSIONS: [Extension; 40] = [
             "shaderQuadControl",
         ],
     },
+];
+
+static LEGACY_EXTENSIONS: [(vk::VkStructureType, Extension); 1] = [
+    (vk::VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_BUFFER_DEVICE_ADDRESS_FEATURES_KHR, Extension {
+        name_bytes: vk::VK_EXT_BUFFER_DEVICE_ADDRESS_EXTENSION_NAME,
+        struct_size: mem::size_of::<vk::VkPhysicalDeviceBufferDeviceAddressFeaturesEXT>(),
+        struct_type: vk::VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_BUFFER_DEVICE_ADDRESS_FEATURES_EXT,
+        features: &[
+            "bufferDeviceAddress",
+            "bufferDeviceAddressCaptureReplay",
+            "bufferDeviceAddressMultiDevice",
+        ],
+    }),
 ];
 
 const N_BASE_FEATURES: usize = 55;

@@ -53,7 +53,7 @@ struct Extension {
 }
 
 impl Extension {
-    fn name(&self) -> &str {
+    fn name(&self) -> &'static str {
         // The name comes from static data so it should always be
         // valid
         CStr::from_bytes_with_nul(self.name_bytes)
@@ -114,7 +114,10 @@ pub struct CooperativeMatrix {
 pub struct Requirements {
     // Minimum vulkan version
     version: u32,
-    // Set of extension names required
+    // Extension names explicitly requested by the script. Keep these separate
+    // so a later legacy requirement can replace an implicitly added extension.
+    explicit_extensions: HashSet<String>,
+    // Set of extension names required, including those implied by features
     extensions: HashSet<String>,
     // A map indexed by extension number. The value is an array of
     // bools representing whether we need each feature in the
@@ -149,7 +152,7 @@ pub enum Error {
     /// extension.
     MissingExtension(String),
     /// A required feature is missing.
-    MissingFeature { extension: usize, feature: usize },
+    MissingFeature { extension: &'static str, feature: &'static str },
     /// The API version reported by the driver is too low
     VersionTooLow { required_version: u32, actual_version: u32 },
     /// Required subgroup size out of supported range.
@@ -209,8 +212,8 @@ impl fmt::Display for Error {
                 write!(
                     f,
                     "Missing required feature “{}” from extension “{}”",
-                    EXTENSIONS[extension].features[feature],
-                    EXTENSIONS[extension].name(),
+                    feature,
+                    extension,
                 )
             },
             &Error::VersionTooLow { required_version, actual_version } => {
@@ -258,6 +261,7 @@ impl Requirements {
     pub fn new() -> Requirements {
         Requirements {
             version: make_version(1, 0, 0),
+            explicit_extensions: HashSet::new(),
             extensions: HashSet::new(),
             features: HashMap::new(),
             base_features: [false; N_BASE_FEATURES],
@@ -357,7 +361,7 @@ impl Requirements {
         let mut offsets = Vec::<(usize, usize)>::new();
 
         for (&extension_num, features) in self.features.iter() {
-            let extension = &EXTENSIONS[extension_num];
+            let extension = self.feature_extension(extension_num);
 
             // Make sure the struct size is big enough to hold all of
             // the bools
@@ -480,19 +484,34 @@ impl Requirements {
         }
     }
 
-    fn add_extension_name(&mut self, name: &str) {
-        // It would be nice to use get_or_insert_owned here if it
-        // becomes stable. It’s probably better not to use
-        // HashSet::replace directly because if it’s already in the
-        // set then we’ll pointlessly copy the str slice and
-        // immediately free it.
-        if !self.extensions.contains(name) {
-            self.extensions.insert(name.to_owned());
-            // SAFETY: self is immutable so there should be no other
-            // reference to the lazy data
-            unsafe {
-                *self.lazy_extensions.get() = None;
+    fn feature_extension(&self, extension_num: usize) -> &'static Extension {
+        let default = &EXTENSIONS[extension_num];
+
+        for (default_type, legacy) in LEGACY_EXTENSIONS.iter() {
+            if *default_type == default.struct_type
+                && self.explicit_extensions.contains(legacy.name())
+            {
+                return legacy;
             }
+        }
+
+        default
+    }
+
+    fn update_extensions(&mut self) {
+        self.extensions.clone_from(&self.explicit_extensions);
+
+        for &extension_num in self.features.keys() {
+            let name = self.feature_extension(extension_num).name();
+            self.extensions.insert(name.to_owned());
+        }
+
+        // SAFETY: Updating requirements requires a mutable reference, so no
+        // references to the lazy data can remain. A legacy requirement can
+        // change both the extension name and the feature structure's sType.
+        unsafe {
+            *self.lazy_extensions.get() = None;
+            *self.lazy_structures.get() = None;
         }
     }
 
@@ -504,12 +523,12 @@ impl Requirements {
     /// the `VkPhysicalDeviceFeatures` struct or a field in any of the
     /// features structs of the extensions that vkrunner knows about.
     /// In the latter case the name of the corresponding extension
-    /// will be automatically added as a requirement.
+    /// will be automatically added as a requirement. Explicitly requesting a
+    /// supported legacy extension selects its feature structure instead of the
+    /// default extension, regardless of requirement order.
     pub fn add(&mut self, name: &str) {
         if let Some((extension_num, feature_num)) = find_feature(name) {
             let extension = &EXTENSIONS[extension_num];
-
-            self.add_extension_name(extension.name());
 
             let features = self
                 .features
@@ -519,12 +538,8 @@ impl Requirements {
                 });
 
             if !features[feature_num] {
-                // SAFETY: self is immutable so there should be no other
-                // reference to the lazy data
-                unsafe {
-                    *self.lazy_structures.get() = None;
-                }
                 features[feature_num] = true;
+                self.update_extensions();
             }
         } else if let Some(num) = find_base_feature(name) {
             if !self.base_features[num] {
@@ -536,7 +551,9 @@ impl Requirements {
                 }
             }
         } else {
-            self.add_extension_name(name);
+            if self.explicit_extensions.insert(name.to_owned()) {
+                self.update_extensions();
+            }
         }
     }
 
@@ -668,8 +685,8 @@ impl Requirements {
                     for (feature, &enabled) in features.iter().enumerate() {
                         if enabled {
                             return Err(Error::MissingFeature {
-                                extension,
-                                feature,
+                                extension: self.feature_extension(extension).name(),
+                                feature: EXTENSIONS[extension].features[feature],
                             });
                         }
                     }
@@ -717,8 +734,8 @@ impl Requirements {
 
                 if actual_value == 0 {
                     return Err(Error::MissingFeature {
-                        extension: extension_num,
-                        feature: feature_num,
+                        extension: self.feature_extension(extension_num).name(),
+                        feature: EXTENSIONS[extension_num].features[feature_num],
                     });
                 }
             }
@@ -1052,6 +1069,7 @@ impl Clone for Requirements {
     fn clone(&self) -> Requirements {
         Requirements {
             version: self.version,
+            explicit_extensions: self.explicit_extensions.clone(),
             extensions: self.extensions.clone(),
             features: self.features.clone(),
             base_features: self.base_features.clone(),
@@ -1065,6 +1083,7 @@ impl Clone for Requirements {
 
     fn clone_from(&mut self, source: &Requirements) {
         self.version = source.version;
+        self.explicit_extensions.clone_from(&source.explicit_extensions);
         self.extensions.clone_from(&source.extensions);
         self.features.clone_from(&source.features);
         self.base_features.clone_from(&source.base_features);
@@ -1249,6 +1268,145 @@ mod test {
         assert!(!unsafe {
             extension_in_c_extensions(&mut reqs, "not_a_real_ext")
         });
+    }
+
+    #[test]
+    fn test_buffer_device_address_variants() {
+        let (extension_num, _) = find_feature("bufferDeviceAddress").unwrap();
+        let default = &EXTENSIONS[extension_num];
+        let legacy = &LEGACY_EXTENSIONS.iter().find(|(kind, _)| {
+            *kind == default.struct_type
+        }).unwrap().1;
+
+        for requested in [None, Some(default), Some(legacy)] {
+            for extension_first in [false, true] {
+                for (feature_num, feature) in default.features.iter().enumerate() {
+                    let mut reqs = Requirements::new();
+                    if extension_first {
+                        if let Some(extension) = requested {
+                            reqs.add(extension.name());
+                        }
+                    }
+                    reqs.add(feature);
+                    // Materialize both caches before a later extension can
+                    // change the selected variant.
+                    reqs.c_extensions();
+                    reqs.c_structures();
+                    if !extension_first {
+                        if let Some(extension) = requested {
+                            reqs.add(extension.name());
+                        }
+                    }
+
+                    let selected = requested.unwrap_or(default);
+                    assert_eq!(reqs.c_extensions().len(), 1);
+                    assert!(unsafe {
+                        extension_in_c_extensions(&mut reqs, selected.name())
+                    });
+                    let structures = reqs.c_structures().unwrap();
+                    assert_eq!(structures.len(), selected.struct_size);
+                    assert_eq!(get_struct_type(structures), selected.struct_type);
+                    assert_eq!(find_bools_for_extension(structures, selected),
+                               (0..default.features.len()).map(|i| {
+                                   (i == feature_num) as vk::VkBool32
+                               }).collect::<Vec<_>>());
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn test_buffer_device_address_clone() {
+        for clone_from in [false, true] {
+            let mut source = Requirements::new();
+            source.add("bufferDeviceAddress");
+            source.add("VK_EXT_buffer_device_address");
+            source.c_extensions();
+            source.c_structures();
+            let mut cloned = if clone_from {
+                let mut target = Requirements::new();
+                target.add("bufferDeviceAddressMultiDevice");
+                target.c_extensions();
+                target.c_structures();
+                target.clone_from(&source);
+                target
+            } else {
+                source.clone()
+            };
+            assert_eq!(cloned, source);
+            cloned.add("bufferDeviceAddressCaptureReplay");
+            assert_eq!(cloned.c_extensions().len(), 1);
+            assert!(unsafe {
+                extension_in_c_extensions(&mut cloned, "VK_EXT_buffer_device_address")
+            });
+            assert_eq!(get_struct_type(cloned.c_structures().unwrap()),
+                       vk::VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_BUFFER_DEVICE_ADDRESS_FEATURES_EXT);
+        }
+    }
+
+    #[test]
+    fn test_buffer_device_address_explicit_extensions() {
+        for ext_first in [false, true] {
+            let mut reqs = Requirements::new();
+            reqs.add("bufferDeviceAddress");
+            for name in if ext_first {
+                ["VK_EXT_buffer_device_address", "VK_KHR_buffer_device_address"]
+            } else {
+                ["VK_KHR_buffer_device_address", "VK_EXT_buffer_device_address"]
+            } {
+                reqs.add(name);
+            }
+            // Do not silently discard either explicitly requested extension.
+            assert_eq!(reqs.c_extensions().len(), 2);
+            for name in ["VK_EXT_buffer_device_address", "VK_KHR_buffer_device_address"] {
+                assert!(unsafe { extension_in_c_extensions(&mut reqs, name) });
+            }
+        }
+    }
+
+    #[test]
+    fn test_check_buffer_device_address() {
+        for legacy in [false, true] {
+            for feature in ["bufferDeviceAddress", "bufferDeviceAddressCaptureReplay",
+                            "bufferDeviceAddressMultiDevice"] {
+                let mut data = FakeVulkanData::new();
+                let mut reqs = Requirements::new();
+                let extension = if legacy {
+                    "VK_EXT_buffer_device_address"
+                } else {
+                    "VK_KHR_buffer_device_address"
+                };
+                reqs.add(feature);
+                if legacy {
+                    reqs.add(extension);
+                }
+                data.fake_vulkan.physical_devices[0].add_extension(extension);
+                let expected = format!(
+                    "Missing required feature “{}” from extension “{}”", feature, extension,
+                );
+                assert_eq!(reqs.check(&data.vkinst, data.device).unwrap_err().to_string(),
+                           expected);
+
+                let device = &mut data.fake_vulkan.physical_devices[0];
+                if legacy {
+                    device.buffer_device_address_ext.bufferDeviceAddress = vk::VK_TRUE;
+                    device.buffer_device_address_ext.bufferDeviceAddressCaptureReplay = vk::VK_TRUE;
+                    device.buffer_device_address_ext.bufferDeviceAddressMultiDevice = vk::VK_TRUE;
+                } else {
+                    device.buffer_device_address.bufferDeviceAddress = vk::VK_TRUE;
+                    device.buffer_device_address.bufferDeviceAddressCaptureReplay = vk::VK_TRUE;
+                    device.buffer_device_address.bufferDeviceAddressMultiDevice = vk::VK_TRUE;
+                }
+                // The other extension and feature structure remain unsupported.
+                assert!(reqs.check(&data.vkinst, data.device).is_ok());
+                data.vkinst.vkGetPhysicalDeviceFeatures2KHR = None;
+                assert_eq!(reqs.check(&data.vkinst, data.device).unwrap_err().to_string(),
+                           expected);
+                data.fake_vulkan.physical_devices[0].extensions.clear();
+                assert!(matches!(reqs.check(&data.vkinst, data.device),
+                                Err(Error::MissingExtension(name)) if name == extension));
+            }
+        }
     }
 
     #[test]
